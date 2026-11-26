@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """
 手机数据「微调」对照实验：不微调 / 同人微调 / 跨被试
 ====================================================
@@ -262,6 +262,8 @@ def main():
 
     print("\n== P2 跨被试（逐个被试留出，训练用其他人的手机数据）==")
     p2_rows_all, p2_win_ok, p2_win_n, p2_seg_ok, p2_seg_n = [], 0, 0, 0, 0
+    # 只算封存 10 段时，P2 才与 P0/P1a/P1b 可以直接比较（同一测试集）
+    p2h_win_ok = p2h_win_n = p2h_seg_ok = p2h_seg_n = 0
     for p in folds:
         te = [r for r in recs if r["participant"] == p]
         tr = [r for r in recs if r["participant"] != p and r["name"] not in DEMO_HOLDOUT]
@@ -278,6 +280,12 @@ def main():
             per_file_rows.append(dict(protocol=name, path="RF", **r))
         p2_rows_all += rows
         print(f"    RF  逐窗 {summ['window_acc']:.1%}  整段 {summ['seg_correct']}/{summ['segs']}")
+        # 同一折里只评估「封存段」，得到可与 P0/P1 直接对比的数字
+        held_here = [r for r in te if r["name"] in held_names]
+        if held_here:
+            _, hsum = evaluate(rf_predict(Xtr, ytr, held_here), held_here, CLS4)
+            p2h_win_ok += hsum["window_correct"]; p2h_win_n += hsum["windows"]
+            p2h_seg_ok += hsum["seg_correct"]; p2h_seg_n += hsum["segs"]
         if args.cnn:
             csum = run_cnn(name, tr, te)
             for r in evaluate(cnn_predict(Xtr, ytr, te, args.epochs, args.lr), te, CLS4)[0]:
@@ -320,6 +328,10 @@ def main():
     L.append(f"| P2 跨被试（合计） | 胸戴 + 其他被试手机 | {p2_rf['segs']} | "
              f"{p2_rf['window_acc']:.1%} ({p2_rf['window_correct']}/{p2_rf['windows']}) | "
              f"{p2_rf['seg_correct']}/{p2_rf['segs']} ({p2_rf['seg_acc']:.0%}) |")
+    if p2h_win_n:
+        L.append(f"| P2 跨被试（只算封存 10 段） | 胸戴 + 其他被试手机 | {p2h_seg_n} | "
+                 f"{p2h_win_ok / p2h_win_n:.1%} ({p2h_win_ok}/{p2h_win_n}) | "
+                 f"{p2h_seg_ok}/{p2h_seg_n} ({p2h_seg_ok / max(p2h_seg_n, 1):.0%}) |")
 
     L += ["", "**怎么读这张表**：P0→P1a/P1b 的差值就是「把手机数据加进训练」的收益；"
           "P1 与 P2 的差距就是「个性化」与「真泛化」的差距。", ""]
