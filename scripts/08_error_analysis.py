@@ -88,16 +88,17 @@ def main():
     phone = RESULT_DIR / "phone_test.json"
     if phone.exists():
         r = json.loads(phone.read_text(encoding="utf-8"))
-        lines.append("## 4. 手机真机验证（P01 三段，真实标签见 data/phone_labels.json）")
+        n_files = len(r["files"])
+        lines.append(f"## 4. 手机真机验证（{n_files} 段，真实标签见 data/phone_labels.json）")
         lines.append("")
         lines.append(f"模型类别: {', '.join(r['model_classes'])}，轴对齐: {r.get('axis_aligned', True)}")
         lines.append("")
-        lines.append("| 文件 | 真实 | 窗口 | 正确 | 预测分布 |")
-        lines.append("|---|---|---|---|---|")
+        lines.append("| 文件 | 被试 | 真实 | 窗口 | 正确 | 预测分布 |")
+        lines.append("|---|---|---|---|---|---|")
         for f in r["files"]:
             dist = ", ".join(f"{k}×{v}" for k, v in f["pred_distribution"].items())
-            lines.append(f"| {f['file'][8:20]}… | {f['true_label']} | {f['windows']} "
-                         f"| {f['correct']} | {dist} |")
+            lines.append(f"| {f['file'][:38]}… | {f.get('participant', '—')} | {f['true_label']} "
+                         f"| {f['windows']} | {f['correct']} | {dist} |")
         lines.append("")
 
     out = "\n".join(lines)
