@@ -197,7 +197,8 @@ def main():
         truth = normalize_label(raw_label)
         xyz50 = resample50(t, xyz)
         aligned = align_axes(xyz50)
-        W = split_windows(aligned)
+        W = split_windows(aligned)          # CNN 通路：对齐后（x 轴 = 重力方向）
+        W_raw = split_windows(xyz50)        # 特征通路：未对齐（与 09 时间线、12 微调实验一致）
         rms = hp_rms(xyz50)
         ratio = rms / chest_rms[truth] if truth in chest_rms else float("nan")
 
@@ -208,8 +209,8 @@ def main():
                    label_status="类内(4类)" if truth in CLS4 else ("类外" if truth in OUT_OF_SET else "未知"))
 
         # RF 通路
-        if len(W):
-            Fp = extract_features(W, subset="extended")
+        if len(W_raw):
+            Fp = extract_features(W_raw, subset="extended")
             proba = rf.predict_proba(Fp)
             pred = [CLS4[i] for i in proba.argmax(axis=1)]
             row["rf"] = path_metrics(pred, proba, truth)
