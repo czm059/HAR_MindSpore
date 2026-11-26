@@ -107,6 +107,16 @@ python scripts/08_error_analysis.py
 python scripts/07_export_mindir.py
 ```
 
+验证导出的 MindIR **真的可用**（独立进程只加载 `.mindir` 做推理，并与 checkpoint 交叉校验）：
+
+```bash
+python scripts/15_mindir_infer.py --smoke                 # 冒烟测试
+python scripts/15_mindir_infer.py --csv 某段手机数据.csv --check-ckpt
+```
+
+脚本不引入模型结构定义，只依赖 `.mindir`（标准化已烤入图中），演示了部署端的最小依赖。
+若路径含中文，MindSpore 的 C++ 层无法打开文件，脚本会自动复制到 `%PUBLIC%\har_mindir` 再加载。
+
 ### 4. 网页端（上传 / 录制 / 回放 → 自动分段）
 
 不想敲命令的话，有一个零依赖的本地网页应用：把一段加速度数据喂进去，直接输出
