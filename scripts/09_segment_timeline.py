@@ -34,10 +34,10 @@ from sklearn.ensemble import RandomForestClassifier
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from config import N_JOBS, PHONE_DIR, USE_LABELS, WINDOW, RATE, RESULT_DIR, FIG_DIR, normalize_label
+from config import FEATURE_AXIS, N_JOBS, PHONE_DIR, USE_LABELS, WINDOW, RATE, RESULT_DIR, FIG_DIR, normalize_label
 from src.dataset import load_raw_windows
 from src.features import extract_features
-from src.timeline import merge_short, sliding_windows, smooth_labels
+from src.timeline import coalesce, merge_short, sliding_windows, smooth_labels
 
 CLS4 = ["walk", "stairs", "bike", "jog"]
 COLORS = {"walk": "#4c9be8", "stairs": "#f5a623", "bike": "#7ed321", "jog": "#d0021b"}
@@ -102,7 +102,7 @@ def train_model(add_phone=None):
             Xtr = np.concatenate([Xtr, Xp])
             ytr = np.concatenate([ytr, yp])
             n_phone = len(yp)
-    F = extract_features(Xtr, subset="extended")
+    F = extract_features(Xtr, subset="extended", axis_features=FEATURE_AXIS)
     rf = RandomForestClassifier(n_estimators=300, random_state=42, n_jobs=N_JOBS).fit(F, ytr)
     return rf, n_phone
 
@@ -162,7 +162,7 @@ def main():
     stride = int(args.stride * RATE)
     win = int(args.win * RATE)
     W = sliding_windows(xyz, win, stride)
-    F = extract_features(W, subset="extended")
+    F = extract_features(W, subset="extended", axis_features=FEATURE_AXIS)
     pred = rf.predict(F)
     conf = rf.predict_proba(F).max(axis=1)
     lab = smooth_labels(pred, k=3)
@@ -178,7 +178,8 @@ def main():
                      "label": CLS4[lab[i]], "confidence": round(float(conf[i:j + 1].mean()), 3),
                      "n_windows": int(j - i + 1)})
         i = j + 1
-    segs = merge_short(segs, args.min_seg)
+    segs = merge_short(coalesce(segs), args.min_seg)
+    segs = coalesce(segs)
 
     print(f"== 时间线 {name}（总长 {total:.1f}s，{args.win:.0f}s 窗 / {args.stride:.0f}s 步长，"
           f"RF 26 维 胸戴{798}窗" + (f" + 手机{n_phone}窗" if n_phone else "") + "）==")

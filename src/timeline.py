@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """
 长片段活动时间线推理（供 CLI 与网页服务共用）
 ====================================================
@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 from sklearn.ensemble import RandomForestClassifier
 
-from config import N_JOBS, RATE, WINDOW
+from config import FEATURE_AXIS, N_JOBS, RATE, WINDOW
 from src.dataset import load_raw_windows
 from src.features import extract_features
 from src.phone import resample50
@@ -31,7 +31,7 @@ def train_rf(n_estimators: int = 300, seed: int = 42):
     idx4 = [names7.index(c) for c in CLS4]
     X, y, _, _ = load_raw_windows()
     m = np.isin(y, idx4)
-    F = extract_features(X[m], subset="extended")
+    F = extract_features(X[m], subset="extended", axis_features=FEATURE_AXIS)
     y4 = np.array([idx4.index(int(v)) for v in y[m]])
     return RandomForestClassifier(n_estimators=n_estimators, random_state=seed,
                                   n_jobs=N_JOBS).fit(F, y4)
@@ -53,6 +53,22 @@ def smooth_labels(lab: np.ndarray, k: int = 3) -> np.ndarray:
         lo, hi = max(0, i - k // 2), min(len(lab), i + k // 2 + (k % 2))
         vals, cnts = np.unique(lab[lo:hi], return_counts=True)
         out[i] = vals[int(cnts.argmax())]
+    return out
+
+
+def coalesce(segs):
+    """合并相邻且标签相同的时间段（平滑后可能把同一活动切成两段）"""
+    out = []
+    for s in segs:
+        if out and out[-1]["label"] == s["label"]:
+            tot = out[-1]["n_windows"] + s["n_windows"]
+            out[-1]["confidence"] = round(
+                (out[-1]["confidence"] * out[-1]["n_windows"]
+                 + s["confidence"] * s["n_windows"]) / tot, 3)
+            out[-1]["n_windows"] = tot
+            out[-1]["end_s"] = max(out[-1]["end_s"], s["end_s"])
+        else:
+            out.append(dict(s))
     return out
 
 
@@ -98,7 +114,7 @@ def predict_timeline(rf, xyz50: np.ndarray, stride_s: float = 1.0, win_s: float 
     if len(W) == 0:
         return dict(duration=round(len(xyz50) / RATE, 1), segments=[], per_window=[],
                     window_s=win_s, stride_s=stride_s)
-    F = extract_features(W, subset="extended")
+    F = extract_features(W, subset="extended", axis_features=FEATURE_AXIS)
     proba = rf.predict_proba(F)
     pred = proba.argmax(axis=1)
     conf = proba.max(axis=1)
@@ -115,7 +131,9 @@ def predict_timeline(rf, xyz50: np.ndarray, stride_s: float = 1.0, win_s: float 
                      "label": CLS4[lab[i]], "confidence": round(float(conf[i:j + 1].mean()), 3),
                      "n_windows": int(j - i + 1)})
         i = j + 1
-    segs = merge_short(segs, min_seg)
+    # 先合并同标签，再吸收过短段，最后再合并一次（吸收后可能出现新的相邻同标签）
+    segs = merge_short(coalesce(segs), min_seg)
+    segs = coalesce(segs)
     per_window = [{"t_s": round(float(t), 1), "label": CLS4[int(l)], "conf": round(float(c), 3)}
                   for t, l, c in zip(t_start, lab, conf)]
     return dict(duration=round(float(len(xyz50) / RATE), 1), segments=segs,
@@ -127,7 +145,7 @@ def classify_segment(rf, xyz50: np.ndarray):
     W = sliding_windows(xyz50, WINDOW, WINDOW)   # 不重叠，便于整段投票
     if len(W) == 0:
         return dict(label="", confidence=0.0, windows=0, votes={}, per_window=[])
-    F = extract_features(W, subset="extended")
+    F = extract_features(W, subset="extended", axis_features=FEATURE_AXIS)
     proba = rf.predict_proba(F)
     pred = proba.argmax(axis=1)
     conf = proba.max(axis=1)

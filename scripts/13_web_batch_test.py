@@ -27,7 +27,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from config import DATA_DIR, PHONE_DIR, RESULT_DIR, normalize_label
-from src.phone import CLS4, OUT_OF_SET, load_phone_dir
+from src.phone import CLS4, OUT_OF_SET, hp_rms, read_phone, resample50
 
 # 模型只有 4 类运动；静止/类外活动不参与准确率统计
 EXPECT_OUT_OF_SET = "类外"
@@ -86,8 +86,9 @@ def main():
 
         segs = tl["segments"]
         dur = float(tl["duration"])
-        rms = [p["rms"] for p in tl["per_window"] if "rms" in p]
-        med_rms = float(np.median(rms)) if rms else 0.0
+        # 运动强度本地计算（接口不返回 rms，避免依赖服务端字段）
+        meta = read_phone(path)
+        med_rms = hp_rms(resample50(meta["t"], meta["xyz"]))
         # 时间线主导 = 覆盖时长最长的标签
         share = {}
         for s in segs:

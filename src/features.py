@@ -31,6 +31,10 @@ EXTENDED_FEATURE_NAMES = [
     "spectral_entropy", "sample_entropy",
 ]
 
+# 前 6 维是「逐轴」特征，对传感器朝向敏感：手机揣在口袋里朝向随机，
+# 这 6 维在跨设备场景会失配。去掉它们后剩下 20 维（12 + 8），全部方位不变。
+AXIS_FEATURE_COUNT = 6
+
 
 def _time_features(mag: np.ndarray) -> list:
     d = np.abs(np.diff(mag))
@@ -110,8 +114,13 @@ def _extended_features(X: np.ndarray, mag: np.ndarray) -> np.ndarray:
                             band_ratios, sp_ent[:, None], se[:, None]])
 
 
-def extract_features(X: np.ndarray, subset: str = "full") -> np.ndarray:
-    """X (N, 3, W) -> (N, D)。subset: full(12)/time(9)/freq(3)/extended(26)"""
+def extract_features(X: np.ndarray, subset: str = "full", axis_features: bool = True) -> np.ndarray:
+    """X (N, 3, W) -> (N, D)
+
+    subset: full(12)/time(9)/freq(3)/extended(26 或 20)
+    axis_features: 仅对 extended 生效。False 时去掉逐轴 std/ZCR 这 6 维
+        （它们对传感器朝向敏感，手机跨设备场景建议关闭 -> 20 维）
+    """
     mag = np.linalg.norm(X, axis=1)  # (N, W) 模值
     time_f = np.stack([np.array(_time_features(m)) for m in mag])
     freq_f = np.stack([np.array(_freq_features(m)) for m in mag])
@@ -123,5 +132,8 @@ def extract_features(X: np.ndarray, subset: str = "full") -> np.ndarray:
     if subset == "full":
         return base
     if subset == "extended":
-        return np.concatenate([base, _extended_features(X, mag)], axis=1)
+        ext = _extended_features(X, mag)
+        if not axis_features:
+            ext = ext[:, AXIS_FEATURE_COUNT:]
+        return np.concatenate([base, ext], axis=1)
     raise ValueError(f"未知特征集: {subset}")

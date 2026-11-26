@@ -36,8 +36,8 @@ from sklearn.ensemble import RandomForestClassifier
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from config import (DATA_DIR, N_JOBS, PHONE_DIR, RATE, RESULT_DIR, USE_LABELS,
-                    WINDOW, normalize_label)
+from config import (DATA_DIR, FEATURE_AXIS, N_JOBS, PHONE_DIR, RATE, RESULT_DIR,
+                    USE_LABELS, WINDOW, normalize_label)
 from src.dataset import load_raw_windows
 from src.features import extract_features
 
@@ -165,7 +165,7 @@ def main():
 
     idx4 = [names.index(c) for c in CLS4]
     m4 = np.isin(y, idx4)
-    F4 = extract_features(X[m4], subset="extended")
+    F4 = extract_features(X[m4], subset="extended", axis_features=FEATURE_AXIS)
     y4 = np.array([idx4.index(int(v)) for v in y[m4]])
     rf = RandomForestClassifier(n_estimators=300, random_state=42, n_jobs=N_JOBS).fit(F4, y4)
     print(f"RF(26 维, 胸戴 4 类 {int(m4.sum())} 窗) 训练完成")
@@ -175,7 +175,7 @@ def main():
     cnn_ready = False
     try:
         import mindspore as ms
-        from config import RESULT_DIR as _RD
+        from config import FEATURE_AXIS, RESULT_DIR as _RD
         from src.models import MotionCNN
         pp = np.load(_RD / "cnn_full_preprocess.npz")
         mean, std = pp["mean"], pp["std"]
@@ -210,7 +210,7 @@ def main():
 
         # RF 通路
         if len(W_raw):
-            Fp = extract_features(W_raw, subset="extended")
+            Fp = extract_features(W_raw, subset="extended", axis_features=FEATURE_AXIS)
             proba = rf.predict_proba(Fp)
             pred = [CLS4[i] for i in proba.argmax(axis=1)]
             row["rf"] = path_metrics(pred, proba, truth)

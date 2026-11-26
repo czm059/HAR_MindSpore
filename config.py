@@ -82,6 +82,13 @@ LEARNING_RATE = 1e-3
 # 此时用环境变量 HAR_N_JOBS=1 关闭并行即可，不影响结果的可复现性。
 N_JOBS = int(os.environ.get("HAR_N_JOBS", "-1"))
 
+# ---------- 特征配置 ----------
+# 逐轴 std/ZCR 这 6 维对传感器朝向敏感；手机揣口袋朝向随机，实测去掉后
+# 跨设备整段准确率 59% -> 62%（scripts/14_feature_ablation.py），胸戴本域不受影响。
+# 置 True 可回到 26 维（含逐轴特征）的上游配置。
+FEATURE_AXIS = False
+FEATURE_DIM = 26 if FEATURE_AXIS else 20
+
 # ---------- 输出目录 ----------
 for _d in (OUTPUT_DIR, FIG_DIR, RESULT_DIR):
     _d.mkdir(parents=True, exist_ok=True)

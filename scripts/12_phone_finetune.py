@@ -43,7 +43,7 @@ from sklearn.ensemble import RandomForestClassifier
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from config import DATA_DIR, EPOCHS, LEARNING_RATE, N_JOBS, PHONE_DIR, RESULT_DIR
+from config import FEATURE_AXIS, DATA_DIR, EPOCHS, LEARNING_RATE, N_JOBS, PHONE_DIR, RESULT_DIR
 from src.dataset import load_raw_windows
 from src.features import extract_features
 from src.phone import CLS4, load_phone_dir
@@ -83,7 +83,7 @@ def feats(recs):
     """把一个记录列表的窗口拼起来提 26 维特征"""
     if not recs:
         return np.zeros((0, 26), dtype=np.float64)
-    return extract_features(np.concatenate([r["raw"] for r in recs]), subset="extended")
+    return extract_features(np.concatenate([r["raw"] for r in recs]), subset="extended", axis_features=FEATURE_AXIS)
 
 
 def stack_aligned(recs):
@@ -139,7 +139,7 @@ def evaluate(pred_per_window, recs, truth):
 
 
 def rf_predict(Xtr, ytr, recs_te):
-    Ftr = extract_features(Xtr, subset="extended")
+    Ftr = extract_features(Xtr, subset="extended", axis_features=FEATURE_AXIS)
     rf = RandomForestClassifier(n_estimators=300, random_state=42, n_jobs=N_JOBS).fit(Ftr, ytr)
     p = rf.predict(feats(recs_te))
     return [CLS4[i] for i in p]
