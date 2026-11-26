@@ -15,14 +15,34 @@
 from pathlib import Path
 
 import numpy as np
+from scipy import signal as sp
 from sklearn.ensemble import RandomForestClassifier
 
-from config import N_JOBS, RATE, WINDOW
+from config import N_JOBS, RATE, REST_RMS, WINDOW
 from src.dataset import load_raw_windows
 from src.features import extract_features
 from src.phone import resample50
 
 CLS4 = ["walk", "stairs", "bike", "jog"]
+REST = "rest"
+ALL_LABELS = CLS4 + [REST]
+
+
+def bandpass_mag(xyz: np.ndarray, lo: float = 0.5, hi: float = 8.0) -> np.ndarray:
+    """0.5~8 Hz 带通后的模值序列（方位不变，反映运动强度）"""
+    mag = np.linalg.norm(xyz, axis=1)
+    b, a = sp.butter(2, [lo / (RATE / 2), hi / (RATE / 2)], btype="band")
+    return sp.filtfilt(b, a, mag)
+
+
+def window_rms(xyz: np.ndarray, win: int, stride: int) -> np.ndarray:
+    """逐窗运动强度（带通模值的 RMS），与滑窗一一对应"""
+    bp = bandpass_mag(xyz)
+    if len(bp) < win:
+        return np.zeros(0)
+    n = (len(bp) - win) // stride + 1
+    idx = np.arange(n)[:, None] * stride + np.arange(win)[None, :]
+    return np.sqrt((bp[idx] ** 2).mean(axis=1))
 
 
 def train_rf(n_estimators: int = 300, seed: int = 42):
@@ -57,7 +77,14 @@ def smooth_labels(lab: np.ndarray, k: int = 3) -> np.ndarray:
 
 
 def merge_short(segs, min_seg: float):
-    """最短段反复并入平均置信度更高的邻段，直到所有段 >= min_seg 秒"""
+    """过短的段并入置信度更高的邻段（保留邻段的标签，短段被吸收）
+
+    两处易错点：
+      1. 删除的必须是「被吸收的短段」，不能删邻段（旧版 pop(min(i,j)) 会误删邻段）；
+      2. 合并后的标签必须取**邻段**的标签，而不是短段的——否则一个 3 秒的抖动
+         段就能把后面 30 秒的段改名（实测出现过「跑步段被 3 秒楼梯抖动改成楼梯」）。
+    置信度按窗数加权平均。
+    """
     segs = [dict(s) for s in segs]
     while len(segs) > 1:
         durs = [s["end_s"] - s["start_s"] for s in segs]
@@ -67,30 +94,46 @@ def merge_short(segs, min_seg: float):
         prev, nxt = (segs[i - 1] if i > 0 else None), (segs[i + 1] if i + 1 < len(segs) else None)
         j = (i + 1) if prev is None else ((i - 1) if nxt is None else
                                          (i - 1 if prev["confidence"] >= nxt["confidence"] else i + 1))
-        a, b = (segs[i], segs[j]) if i < j else (segs[j], segs[i])
-        a["start_s"], a["end_s"] = min(a["start_s"], b["start_s"]), max(a["end_s"], b["end_s"])
-        a["n_windows"] += b["n_windows"]
-        segs.pop(i if i < j else j)
+        keep, drop = segs[j], segs[i]          # keep = 邻段（保留标签），drop = 短段
+        tot = keep["n_windows"] + drop["n_windows"]
+        keep["confidence"] = round(
+            (keep["confidence"] * keep["n_windows"] + drop["confidence"] * drop["n_windows"]) / tot, 3)
+        keep["n_windows"] = tot
+        keep["start_s"] = min(keep["start_s"], drop["start_s"])
+        keep["end_s"] = max(keep["end_s"], drop["end_s"])
+        segs.pop(i)
     return segs
 
 
 def predict_timeline(rf, xyz50: np.ndarray, stride_s: float = 1.0, win_s: float = 3.0,
-                     min_seg: float = 5.0, k: int = 3):
+                     min_seg: float = 5.0, k: int = 3, rest_rms: float = REST_RMS):
     """
     xyz50: 已重采样到 50Hz 的 (T,3) 原始（未对齐）信号
     返回 dict(duration, segments, per_window, window_s, stride_s)
+
+    静止（rest）不交给模型：每窗先算运动强度，低于 rest_rms 直接判静止。
+    这样站着不动时不会得到一个自信的错误运动标签（模型没有拒识能力）。
     """
     stride = int(stride_s * RATE)
     win = int(win_s * RATE)
     W = sliding_windows(xyz50, win, stride)
     if len(W) == 0:
         return dict(duration=round(len(xyz50) / RATE, 1), segments=[], per_window=[],
-                    window_s=win_s, stride_s=stride_s)
+                    window_s=win_s, stride_s=stride_s, rest_rms=rest_rms)
     F = extract_features(W, subset="extended")
     proba = rf.predict_proba(F)
-    pred = proba.argmax(axis=1)
+    pred = proba.argmax(axis=1).astype(int)
     conf = proba.max(axis=1)
-    lab = smooth_labels(pred, k=k)
+
+    # 静止判定：运动强度低于阈值 -> 覆盖模型结论
+    wrms = window_rms(xyz50, win, stride)
+    still = wrms < rest_rms
+    code = pred.copy()
+    code[still] = len(CLS4)                      # rest 的编码
+    conf = conf.copy()
+    conf[still] = np.clip(1.0 - wrms[still] / max(rest_rms, 1e-9), 0.0, 1.0)
+
+    lab = smooth_labels(code, k=k)
 
     t_start = np.arange(len(lab)) * stride_s
     t_end = t_start + win_s
@@ -100,21 +143,29 @@ def predict_timeline(rf, xyz50: np.ndarray, stride_s: float = 1.0, win_s: float 
         while j + 1 < len(lab) and lab[j + 1] == lab[i]:
             j += 1
         segs.append({"start_s": round(float(t_start[i]), 1), "end_s": round(float(t_end[j]), 1),
-                     "label": CLS4[lab[i]], "confidence": round(float(conf[i:j + 1].mean()), 3),
+                     "label": ALL_LABELS[int(lab[i])],
+                     "confidence": round(float(conf[i:j + 1].mean()), 3),
                      "n_windows": int(j - i + 1)})
         i = j + 1
     segs = merge_short(segs, min_seg)
-    per_window = [{"t_s": round(float(t), 1), "label": CLS4[int(l)], "conf": round(float(c), 3)}
-                  for t, l, c in zip(t_start, lab, conf)]
+    per_window = [{"t_s": round(float(t), 1), "label": ALL_LABELS[int(l)], "conf": round(float(c), 3),
+                   "rms": round(float(m), 3)}
+                  for t, l, c, m in zip(t_start, lab, conf, wrms)]
     return dict(duration=round(float(len(xyz50) / RATE), 1), segments=segs,
-                per_window=per_window, window_s=win_s, stride_s=stride_s)
+                per_window=per_window, window_s=win_s, stride_s=stride_s, rest_rms=rest_rms)
 
 
-def classify_segment(rf, xyz50: np.ndarray):
-    """单段识别：整段窗口多数投票 + 平均置信度（网页「单段」模式用）"""
+def classify_segment(rf, xyz50: np.ndarray, rest_rms: float = REST_RMS):
+    """单段识别：整段窗口多数投票 + 平均置信度；整段强度不足时直接判静止"""
     W = sliding_windows(xyz50, WINDOW, WINDOW)   # 不重叠，便于整段投票
     if len(W) == 0:
         return dict(label="", confidence=0.0, windows=0, votes={}, per_window=[])
+    wrms = window_rms(xyz50, WINDOW, WINDOW)
+    if len(wrms) and float(np.median(wrms)) < rest_rms:
+        return dict(label=REST, confidence=round(float(np.clip(1.0 - np.median(wrms) / rest_rms, 0, 1)), 3),
+                    windows=int(len(W)), votes={REST: int(len(W))}, correct_windows=int(len(W)),
+                    per_window=[{"label": REST, "conf": 0.0} for _ in range(len(W))],
+                    median_rms=round(float(np.median(wrms)), 3))
     F = extract_features(W, subset="extended")
     proba = rf.predict_proba(F)
     pred = proba.argmax(axis=1)

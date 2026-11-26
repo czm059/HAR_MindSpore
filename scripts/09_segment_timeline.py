@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """
 【丁】长片段活动时间线识别：给一段长录音，输出"第 X 秒到第 Y 秒是什么活动"
 ====================================================
@@ -37,6 +37,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from config import N_JOBS, PHONE_DIR, USE_LABELS, WINDOW, RATE, RESULT_DIR, FIG_DIR, normalize_label
 from src.dataset import load_raw_windows
 from src.features import extract_features
+from src.timeline import merge_short, sliding_windows, smooth_labels
 
 CLS4 = ["walk", "stairs", "bike", "jog"]
 COLORS = {"walk": "#4c9be8", "stairs": "#f5a623", "bike": "#7ed321", "jog": "#d0021b"}
@@ -66,13 +67,6 @@ def load_long(paths):
         total += float(t[-1])
     return np.concatenate(chunks, axis=0), total
 
-
-def sliding_windows(xyz, win=WINDOW, stride=None):
-    """(T,3) -> (N,3,win) 滑动窗口，默认 1 秒步长"""
-    stride = stride or RATE
-    n = (len(xyz) - win) // stride + 1
-    idx = np.arange(n)[:, None] * stride + np.arange(win)[None, :]
-    return xyz[idx].transpose(0, 2, 1)
 
 
 def load_phone_windows(subj):
@@ -111,38 +105,6 @@ def train_model(add_phone=None):
     F = extract_features(Xtr, subset="extended")
     rf = RandomForestClassifier(n_estimators=300, random_state=42, n_jobs=N_JOBS).fit(F, ytr)
     return rf, n_phone
-
-
-def smooth_labels(lab, k=3):
-    """±k//2 窗多数投票"""
-    out = lab.copy()
-    for i in range(len(lab)):
-        lo, hi = max(0, i - k // 2), min(len(lab), i + k // 2 + (k % 2))
-        vals, cnts = np.unique(lab[lo:hi], return_counts=True)
-        out[i] = vals[int(cnts.argmax())]
-    return out
-
-
-def merge_short(segs, min_seg):
-    """最短段反复并入平均置信度更高的邻段，直到所有段 >= min_seg"""
-    segs = [dict(s) for s in segs]
-    while len(segs) > 1:
-        durs = [s["end_s"] - s["start_s"] for s in segs]
-        i = int(np.argmin(durs))
-        if durs[i] >= min_seg:
-            break
-        prev, nxt = (segs[i - 1] if i > 0 else None), (segs[i + 1] if i + 1 < len(segs) else None)
-        if prev is None:
-            j = i + 1
-        elif nxt is None:
-            j = i - 1
-        else:
-            j = i - 1 if prev["confidence"] >= nxt["confidence"] else i + 1
-        a, b = (segs[i], segs[j]) if i < j else (segs[j], segs[i])
-        a["start_s"], a["end_s"] = min(a["start_s"], b["start_s"]), max(a["end_s"], b["end_s"])
-        a["n_windows"] += b["n_windows"]
-        segs.pop(i if i < j else j)
-    return segs
 
 
 def make_plot(name, total, segs, conf, t_start):
