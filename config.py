@@ -54,6 +54,12 @@ SEED = 42
 EPOCHS = 80
 LEARNING_RATE = 1e-3
 
+# ---------- 并行度 ----------
+# sklearn/joblib 的 n_jobs。默认 -1（上游行为）；在禁止创建命名管道的受限环境
+# （如 DSH 沙箱、部分 CI 容器）里会报 PermissionError [WinError 5]，
+# 此时用环境变量 HAR_N_JOBS=1 关闭并行即可，不影响结果的可复现性。
+N_JOBS = int(os.environ.get("HAR_N_JOBS", "-1"))
+
 # ---------- 输出目录 ----------
 for _d in (OUTPUT_DIR, FIG_DIR, RESULT_DIR):
     _d.mkdir(parents=True, exist_ok=True)

@@ -13,6 +13,7 @@
   导出的是随机权重模型（样本内 23.7% vs 正确 94.4%）。
   正确做法：先加载到顶层裸 net，再把裸 net 塞进 wrapper（见 main）。
 """
+import os
 import sys
 from pathlib import Path
 
@@ -27,6 +28,36 @@ from config import RESULT_DIR, USE_LABELS
 from src.models import MotionCNN
 
 NAMES = list(USE_LABELS.values())
+
+
+def _is_ascii(s: str) -> bool:
+    try:
+        s.encode("ascii")
+        return True
+    except UnicodeEncodeError:
+        return False
+
+
+def export_mindir(net, x, out_base: Path) -> Path:
+    """
+    ms.export 的 file_name 只接受 ASCII（正则 ^[0-9a-zA-Z@\\_\\-\\\\.\\\\:\\\\/\\\\\\\\]+$）。
+    仓库路径含中文（如「机器学习小组作业」、中文用户名）时，传绝对路径必然报 ValueError。
+    做法：当目标路径非 ASCII 时，切到 results 目录并用纯 ASCII 的**相对文件名**
+    调用 ms.export（它只校验传入的字符串），导出后切回原工作目录。
+    """
+    produced = Path(f"{out_base}.mindir")
+    if _is_ascii(str(out_base)):
+        ms.export(net, x, file_name=str(out_base), file_format="MINDIR")
+    else:
+        cwd = os.getcwd()
+        os.chdir(out_base.parent)
+        try:
+            ms.export(net, x, file_name=out_base.name, file_format="MINDIR")
+        finally:
+            os.chdir(cwd)
+    if not produced.exists():
+        raise SystemExit(f"导出失败：未生成 {produced}")
+    return produced
 
 
 class DeployWrapper(nn.Cell):
@@ -56,14 +87,14 @@ def main():
 
     ms.set_context(mode=ms.GRAPH_MODE)
     x = ms.Tensor(np.zeros((1, 3, 150), dtype=np.float32))
-    out_path = str(RESULT_DIR / "cnn_full")
-    ms.export(wrapper, x, file_name=out_path, file_format="MINDIR")
+    out_path = RESULT_DIR / "cnn_full"
+    mindir = export_mindir(wrapper, x, out_path)
 
     # 冒烟测试：wrapper 输出必须与裸模型一致（确认权重真的进了导出图）
     ref = bare(ms.Tensor(((x.asnumpy() - mean) / std).astype(np.float32))).asnumpy()
     got = wrapper(x).asnumpy()
     same = bool(np.allclose(ref, got, rtol=1e-3, atol=1e-3))
-    print(f"MindIR 已导出: {out_path}.mindir")
+    print(f"MindIR 已导出: {mindir}（{mindir.stat().st_size / 1024:.0f} KB）")
     print(f"冒烟测试 wrapper vs 裸模型 logits 一致: {same}（logits 形状 {got.shape}）")
     if not same:
         raise SystemExit("wrapper 权重未正确加载，导出的 MindIR 无效")

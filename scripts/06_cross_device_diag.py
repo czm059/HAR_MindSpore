@@ -23,7 +23,7 @@ from sklearn.ensemble import RandomForestClassifier
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from config import DATA_DIR, RATE, RESULT_DIR, USE_LABELS, WINDOW
+from config import DATA_DIR, N_JOBS, RATE, RESULT_DIR, USE_LABELS, WINDOW
 from src.dataset import load_raw_windows
 from src.features import extract_features
 
@@ -81,7 +81,7 @@ def main():
 
     # 3) RF 特征通路（胸戴全量训练）
     F = extract_features(X)
-    rf = RandomForestClassifier(n_estimators=300, random_state=42, n_jobs=-1).fit(F, y)
+    rf = RandomForestClassifier(n_estimators=300, random_state=42, n_jobs=N_JOBS).fit(F, y)
     print(f"\n  （RF 特征通路在胸戴数据上的训练集精度: {rf.score(F, y):.4f}）")
 
     print("\n== 2)+3) 逐手机文件（真实标签来自 phone_labels.json）==")

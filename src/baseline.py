@@ -18,7 +18,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
 
-from config import SEED
+from config import N_JOBS, SEED
 
 BASELINE_MODELS = {
     "LogisticRegression": lambda: make_pipeline(
@@ -26,7 +26,7 @@ BASELINE_MODELS = {
     "SVM": lambda: make_pipeline(
         StandardScaler(), SVC(kernel="rbf", C=10.0, gamma="scale")),
     "RandomForest": lambda: RandomForestClassifier(
-        n_estimators=300, random_state=SEED, n_jobs=-1),
+        n_estimators=300, random_state=SEED, n_jobs=N_JOBS),
     "GradientBoosting": lambda: GradientBoostingClassifier(
         n_estimators=100, learning_rate=0.1, random_state=SEED),
 }

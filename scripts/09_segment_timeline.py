@@ -34,7 +34,7 @@ from sklearn.ensemble import RandomForestClassifier
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from config import USE_LABELS, WINDOW, RATE, RESULT_DIR, FIG_DIR
+from config import N_JOBS, USE_LABELS, WINDOW, RATE, RESULT_DIR, FIG_DIR
 from src.dataset import load_raw_windows
 from src.features import extract_features
 
@@ -111,7 +111,7 @@ def train_model(add_phone=None):
             ytr = np.concatenate([ytr, yp])
             n_phone = len(yp)
     F = extract_features(Xtr, subset="extended")
-    rf = RandomForestClassifier(n_estimators=300, random_state=42, n_jobs=-1).fit(F, ytr)
+    rf = RandomForestClassifier(n_estimators=300, random_state=42, n_jobs=N_JOBS).fit(F, ytr)
     return rf, n_phone
 
 
