@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>运动识别 · 上传或录制一段运动，自动分段</title>
+<style>
+  :root{
+    --bg:#0d1220; --panel:#161d2e; --line:#253049; --fg:#e9eefc; --muted:#8b99b3;
+    --walk:#4c9be8; --stairs:#f5a623; --bike:#7ed321; --jog:#d0021b;
+    --ok:#22c55e; --warn:#f59e0b; --bad:#ef4444;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--fg);
+       font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif;line-height:1.55}
+  .wrap{max-width:1080px;margin:0 auto;padding:26px 18px 70px}
+  header{display:flex;align-items:center;gap:12px;margin-bottom:6px}
+  .logo{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,#4c9be8,#7ed321);
+        display:grid;place-items:center;font-size:19px}
+  h1{font-size:21px;margin:0}
+  .sub{color:var(--muted);font-size:13px;margin:4px 0 20px}
+  .pane{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin-bottom:18px}
+  .tabs{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+  .tab{padding:9px 16px;border-radius:10px;border:1px solid var(--line);background:#1b2438;
+       color:var(--muted);cursor:pointer;font-size:13.5px}
+  .tab.active{background:#26344f;color:var(--fg);border-color:#3b4c72}
+  .tab:hover{color:var(--fg)}
+  .panel{display:none}
+  .panel.active{display:block}
+  .hint{color:var(--muted);font-size:12.5px;margin:2px 0 14px}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  button{background:#25324c;color:var(--fg);border:1px solid #33415e;border-radius:10px;
+         padding:10px 18px;font-size:14px;cursor:pointer}
+  button:hover{background:#2e3d5c}
+  button.primary{background:#2563eb;border-color:#3b82f6}
+  button.primary:hover{background:#1d4ed8}
+  button.danger{background:#b91c1c;border-color:#dc2626}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  input[type=file]{color:var(--muted);font-size:13px}
+  .live{display:flex;gap:22px;align-items:center;margin:14px 0 6px;font-size:13px;color:var(--muted)}
+  .live b{color:var(--fg);font-size:18px;font-variant-numeric:tabular-nums}
+  canvas{width:100%;display:block;border-radius:9px;background:#0a0e19}
+  #spark{height:90px}
+  #tl{height:96px;margin-top:14px}
+  #truth{height:26px;margin-top:6px;display:none}
+  #conf{height:104px;margin-top:8px}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);margin-top:10px}
+  .dot{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px}
+  table{width:100%;border-collapse:collapse;font-size:13px;margin-top:14px}
+  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #222c42}
+  th{color:var(--muted);font-weight:500}
+  td.num{text-align:right;font-variant-numeric:tabular-nums}
+  .badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;
+         border:1px solid #33415e;color:var(--muted)}
+  .msg{margin-top:12px;font-size:13px;color:var(--muted);min-height:20px}
+  .msg.err{color:var(--bad)}
+  .msg.ok{color:var(--ok)}
+  .foot{color:#5d6a83;font-size:11.5px;margin-top:10px;line-height:1.7}
+  .stat{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-top:14px}
+  .stat div{background:#131b2b;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .stat span{display:block;color:var(--muted);font-size:11.5px}
+  .stat b{font-size:18px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">🏃</div>
+    <h1>运动识别 · 自动分段</h1>
+  </header>
+  <div class="sub">
+    输入一段加速度数据（上传 CSV、或用手机实时录制），系统会告诉你「第几分几秒到第几分几秒在做什么」：
+    走路 / 上楼梯 / 骑车 / 跑步。
+  </div>
+
+  <!-- 输入区 -->
+  <div class="pane">
+    <div class="tabs">
+      <div class="tab active" data-tab="rec">① 实时录制</div>
+      <div class="tab" data-tab="up">② 上传 CSV</div>
+      <div class="tab" data-tab="demo">③ 演示回放</div>
+    </div>
+
+    <!-- 录制 -->
+    <div class="panel active" id="p-rec">
+      <div class="hint">
+        把手机放进口袋（前裤袋或背包效果最好），点「开始录制」，做 30~60 秒动作后点「停止」。
+        ⚠️ 浏览器只在 <b>localhost</b> 或 <b>https</b> 下允许读取传感器；手机访问电脑 IP 时可能拿不到数据，此时请用「上传 CSV」或「演示回放」。
+      </div>
+      <div class="row">
+        <button class="primary" id="btnStart">● 开始录制</button>
+        <button class="danger" id="btnStop" disabled>■ 停止并分析</button>
+        <span class="badge" id="sensorState">传感器：未启动</span>
+      </div>
+      <div class="live">
+        <div>已采样 <b id="nSamples">0</b> 个点</div>
+        <div>时长 <b id="recSec">0.0</b> s</div>
+        <div>采样率 <b id="recHz">0</b> Hz</div>
+      </div>
+      <canvas id="spark"></canvas>
+      <div class="foot">上图是实时的加速度模值（能看出自己是不是真的在动）。</div>
+    </div>
+
+    <!-- 上传 -->
+    <div class="panel" id="p-up">
+      <div class="hint">
+        支持两列以外的任意多余列；必须有时间列（time_s）与三轴加速度列（ax_m_s2 / ay_m_s2 / az_m_s2，或 ax/ay/az）。
+        也可以直接上传手机 App 录的 CSV。
+      </div>
+      <div class="row">
+        <input type="file" id="file" accept=".csv,text/csv">
+        <button class="primary" id="btnAnalyzeFile">分析这个文件</button>
+      </div>
+    </div>
+
+    <!-- 演示回放 -->
+    <div class="panel" id="p-demo">
+      <div class="hint">
+        用预录的 4 段真实手机数据（同一被试：前裤袋走路 → 前裤袋上楼梯 → 背包骑车 → 手持摆动跑步）
+        模拟"实时录制"的过程，答辩现场最稳，不依赖传感器。
+      </div>
+      <div class="row">
+        <button class="primary" id="btnDemo">▶ 开始回放（约 120 秒）</button>
+        <button id="btnDemoFast">⏩ 快速回放（10 秒走完）</button>
+        <button class="danger" id="btnDemoStop" disabled>■ 停止并分析</button>
+      </div>
+      <div class="live">
+        <div>已回放 <b id="demoSec">0.0</b> s / 120 s</div>
+      </div>
+    </div>
+
+    <div class="msg" id="msg"></div>
+  </div>
+
+  <!-- 结果区 -->
+  <div class="pane" id="result" style="display:none">
+    <div class="row" style="justify-content:space-between">
+      <div><b id="resTitle">识别结果</b> <span class="badge" id="resMeta"></span></div>
+    </div>
+    <div class="stat" id="stats"></div>
+
+    <canvas id="tl"></canvas>
+    <canvas id="truth"></canvas>
+    <canvas id="conf"></canvas>
+    <div class="legend" id="legend"></div>
+
+    <table id="segs"></table>
+    <div class="foot">
+      边界会滞后约 2~5 秒：算法以 3 秒为窗口、1 秒为步长，这是窗口长度的固有分辨率。
+      置信度偏低的段（如楼梯）建议人工复核。
+    </div>
+  </div>
+
+  <div class="foot">
+    模型：26 维方位不变特征 + 随机森林，仅在 UCI mHealth 胸戴数据上训练（4 类：走路/楼梯/骑车/跑步），
+    <b>未使用你上传的数据参与训练</b>，因此结果代表真实的跨设备表现。
+  </div>
+</div>
+
+<script>
+const COLORS = {walk:'#4c9be8', stairs:'#f5a623', bike:'#7ed321', jog:'#d0021b'};
+const CN = {walk:'走路', stairs:'上楼梯', bike:'骑车', jog:'跑步'};
+const LABELS = ['walk','stairs','bike','jog'];
+
+const $ = (id) => document.getElementById(id);
+const msg = (t, cls='') => { const m=$('msg'); m.textContent=t; m.className='msg '+cls; };
+const mmss = (s) => { s=Math.max(0,s); return Math.floor(s/60)+':'+String(Math.round(s%60)).padStart(2,'0'); };
+
+/* ---------- 标签页 ---------- */
+document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => {
+  document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(x=>x.classList.remove('active'));
+  t.classList.add('active');
+  $('p-'+t.dataset.tab).classList.add('active');
+}));
+
+/* ---------- 画布工具 ---------- */
+function fit(cv){
+  const dpr = Math.min(window.devicePixelRatio||1, 2);
+  const w = cv.clientWidth, h = cv.clientHeight;
+  cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr);
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  return {ctx,w,h};
+}
+
+/* ---------- 录制 ---------- */
+let rec = {on:false, samples:[], t0:0, lastDraw:0};
+const sparkBuf = [];
+
+function onMotion(e){
+  if(!rec.on) return;
+  const a = e.accelerationIncludingGravity || e.acceleration;
+  if(!a || a.x===null) return;
+  const t = performance.now()/1000;
+  rec.samples.push([t, a.x, a.y, a.z]);
+  const mag = Math.hypot(a.x, a.y, a.z);
+  sparkBuf.push({t, mag});
+  while(sparkBuf.length && t - sparkBuf[0].t > 6) sparkBuf.shift();
+  const now = performance.now();
+  if(now - rec.lastDraw > 90){
+    rec.lastDraw = now;
+    $('nSamples').textContent = rec.samples.length;
+    const dur = t - rec.t0;
+    $('recSec').textContent = dur.toFixed(1);
+    $('recHz').textContent = dur > 0.5 ? (rec.samples.length/dur).toFixed(0) : 0;
+    drawSpark();
+  }
+}
+
+function drawSpark(){
+  const cv = $('spark'); const {ctx,w,h} = fit(cv);
+  ctx.clearRect(0,0,w,h);
+  if(sparkBuf.length<2) return;
+  const t1 = sparkBuf[sparkBuf.length-1].t, t0 = Math.max(sparkBuf[0].t, t1-6);
+  let lo=1e9, hi=-1e9;
+  for(const p of sparkBuf){ if(p.t<t0) continue; lo=Math.min(lo,p.mag); hi=Math.max(hi,p.mag); }
+  const pad={l:36,r:10,t:10,b:16};
+  const span=Math.max(hi-lo,1e-3);
+  ctx.strokeStyle='#1b2438';
+  ctx.beginPath(); ctx.moveTo(pad.l,h-pad.b); ctx.lineTo(w-pad.r,h-pad.b); ctx.stroke();
+  ctx.fillStyle='#5d6a83'; ctx.font='10.5px system-ui';
+  ctx.fillText(lo.toFixed(1), 4, h-pad.b);
+  ctx.fillText(hi.toFixed(1), 4, pad.t+10);
+  ctx.beginPath();
+  sparkBuf.forEach((p,i)=>{
+    if(p.t<t0) return;
+    const x = pad.l + ((p.t-t0)/Math.max(t1-t0,1e-6))*(w-pad.l-pad.r);
+    const y = pad.t + (1-(p.mag-lo)/span)*(h-pad.t-pad.b);
+    i? ctx.lineTo(x,y):ctx.moveTo(x,y);
+  });
+  ctx.strokeStyle='#6ea8fe'; ctx.lineWidth=1.1; ctx.stroke();
+}
+
+async function startRecording(){
+  msg('');
+  try{
+    if(typeof DeviceMotionEvent === 'undefined') throw new Error('这个设备/浏览器不支持加速度计（DeviceMotionEvent 不可用）');
+    if(typeof DeviceMotionEvent.requestPermission === 'function'){
+      const p = await DeviceMotionEvent.requestPermission();   // iOS 需要用户手势
+      if(p !== 'granted') throw new Error('传感器权限被拒绝');
+    }
+    rec = {on:true, samples:[], t0:performance.now()/1000, lastDraw:0};
+    sparkBuf.length = 0;
+    window.addEventListener('devicemotion', onMotion);
+    $('btnStart').disabled = true; $('btnStop').disabled = false;
+    $('sensorState').textContent = '传感器：录制中';
+    msg('录制中… 做完动作后点「停止并分析」', 'ok');
+    setTimeout(()=>{ if(rec.on && rec.samples.length===0) {
+      msg('3 秒内没收到任何传感器数据：这个浏览器可能要求 https 才能读传感器。请改用「上传 CSV」或「演示回放」。','err');
+    }}, 3000);
+  }catch(e){
+    msg(e.message + '（可用「演示回放」或「上传 CSV」）','err');
+  }
+}
+
+async function stopRecording(){
+  rec.on = false;
+  window.removeEventListener('devicemotion', onMotion);
+  $('btnStart').disabled = false; $('btnStop').disabled = true;
+  $('sensorState').textContent = '传感器：已停止';
+  if(rec.samples.length < 100){ msg('采到的数据太少，没法分析（至少约 3 秒）','err'); return; }
+  await analyze({mode:'timeline', samples:rec.samples}, '实时录制');
+}
+
+/* ---------- 上传 ---------- */
+async function analyzeFile(){
+  const f = $('file').files[0];
+  if(!f){ msg('先选一个 CSV 文件','err'); return; }
+  msg('正在读取文件…');
+  const text = await f.text();
+  await analyze({mode:'timeline', csv:text}, f.name);
+}
+
+/* ---------- 演示回放 ---------- */
+let demo = {timer:null, samples:[], data:null, cursor:0, fast:false};
+
+async function startDemo(fast){
+  msg('正在载入演示数据…');
+  try{
+    if(!demo.data){
+      const r = await fetch('/api/demo');
+      const j = await r.json();
+      if(j.error) throw new Error(j.error);
+      demo.data = j;
+    }
+    const d = demo.data;
+    demo.samples = []; demo.cursor = 0; demo.fast = !!fast;
+    const rate = d.fs || 50;
+    const stepMs = fast ? 15 : Math.round(1000/rate);
+    const stepSamples = fast ? Math.max(1, Math.round(rate*0.5)) : 1;  // 快速模式一次吞 0.5 秒
+    $('btnDemo').disabled = true; $('btnDemoFast').disabled = true; $('btnDemoStop').disabled = false;
+    msg(fast ? '快速回放中…' : '回放中（可以看左侧计时增长，就像真的在录）…', 'ok');
+    demo.timer = setInterval(()=>{
+      for(let i=0;i<stepSamples;i++){
+        if(demo.cursor >= d.samples.length){ endDemo(true); return; }
+        demo.samples.push(d.samples[demo.cursor++]);
+      }
+      $('demoSec').textContent = (demo.cursor/rate).toFixed(1);
+      if(demo.cursor % 50 === 0) drawDemoSpark();
+    }, stepMs);
+  }catch(e){ msg('载入演示数据失败：'+e.message,'err'); }
+}
+
+function drawDemoSpark(){
+  const cv=$('spark'); const {ctx,w,h}=fit(cv);
+  ctx.clearRect(0,0,w,h);
+  const s=demo.samples; if(s.length<3) return;
+  const win=s.slice(Math.max(0,s.length-50*6));
+  let lo=1e9,hi=-1e9;
+  for(const p of win){ const m=Math.hypot(p[1],p[2],p[3]); lo=Math.min(lo,m); hi=Math.max(hi,m); }
+  const pad={l:36,r:10,t:10,b:16}, span=Math.max(hi-lo,1e-3);
+  ctx.beginPath();
+  win.forEach((p,i)=>{
+    const x=pad.l+(i/Math.max(win.length-1,1))*(w-pad.l-pad.r);
+    const y=pad.t+(1-(Math.hypot(p[1],p[2],p[3])-lo)/span)*(h-pad.t-pad.b);
+    i?ctx.lineTo(x,y):ctx.moveTo(x,y);
+  });
+  ctx.strokeStyle='#7ed321'; ctx.lineWidth=1.1; ctx.stroke();
+  ctx.fillStyle='#5d6a83'; ctx.font='10.5px system-ui';
+  ctx.fillText('回放中 · 加速度模值', 4, 12);
+}
+
+async function endDemo(auto){
+  if(demo.timer){ clearInterval(demo.timer); demo.timer=null; }
+  $('btnDemo').disabled=false; $('btnDemoFast').disabled=false; $('btnDemoStop').disabled=true;
+  if(demo.samples.length<100){ msg('回放数据太少','err'); return; }
+  msg(auto?'回放结束，正在分析…':'已停止，正在分析…');
+  await analyze({mode:'timeline', samples:demo.samples}, '演示回放', demo.data ? demo.data.bounds : null);
+}
+
+/* ---------- 分析 + 渲染 ---------- */
+async function analyze(payload, sourceName, truthBars){
+  msg('分析中…（首次运行需要几秒加载模型）');
+  const t0 = performance.now();
+  try{
+    const r = await fetch('/api/analyze', {method:'POST', headers:{'Content-Type':'application/json'},
+                                           body:JSON.stringify(payload)});
+    const j = await r.json();
+    if(j.error) throw new Error(j.error);
+    render(j, sourceName, truthBars);
+    msg(`完成：共 ${j.segments.length} 段，用时 ${((performance.now()-t0)/1000).toFixed(1)} 秒`, 'ok');
+  }catch(e){
+    msg('分析失败：'+e.message,'err');
+  }
+}
+
+function render(res, sourceName, truthBars){
+  $('result').style.display='block';
+  $('resTitle').textContent = '识别结果 · ' + (sourceName||'');
+  $('resMeta').textContent = `总时长 ${mmss(res.duration)} · ${res.segments.length} 段 · 窗口 ${res.window_s}s/步长 ${res.stride_s}s`;
+
+  const totalConf = res.per_window.reduce((a,b)=>a+b.conf,0)/Math.max(res.per_window.length,1);
+  const minConf = res.segments.reduce((a,s)=>Math.min(a,s.confidence),1);
+  const ov = res.overall;
+  // 多活动输入时"整段只判一个"没有意义，所以显示「占比最多的活动」+ 窗口数，
+  // 单活动输入时它就等于单段识别的结论。
+  const ovN = ov ? (ov.votes[ov.label]||0) : 0;
+  $('stats').innerHTML = `
+    <div><span>总时长</span><b>${mmss(res.duration)}</b></div>
+    <div><span>识别出的段</span><b>${res.segments.length}</b></div>
+    <div><span>占比最多的活动</span><b style="color:${ov?COLORS[ov.label]:'#fff'}">${ov?CN[ov.label]:'—'} <small style="color:#8b99b3;font-size:12px">${ovN}/${ov?ov.windows:0} 窗</small></b></div>
+    <div><span>平均置信度</span><b>${totalConf.toFixed(2)}</b></div>
+    <div><span>最低段置信度</span><b>${minConf.toFixed(2)}</b></div>`;
+
+  drawTimeline(res);
+  drawTruth(truthBars);
+  drawConf(res);
+  drawLegend();
+  renderTable(res);
+}
+
+function drawTimeline(res){
+  const cv=$('tl'); const {ctx,w,h}=fit(cv);
+  ctx.clearRect(0,0,w,h);
+  const pad={l:10,r:10,t:10,b:10};
+  const dur=Math.max(res.duration,1);
+  for(const s of res.segments){
+    const x0=pad.l+(s.start_s/dur)*(w-pad.l-pad.r);
+    const x1=pad.l+(s.end_s/dur)*(w-pad.l-pad.r);
+    ctx.fillStyle=COLORS[s.label]||'#666';
+    ctx.globalAlpha=0.9;
+    ctx.fillRect(x0,pad.t,Math.max(x1-x0,1),h-pad.t-pad.b);
+    ctx.globalAlpha=1;
+    if(x1-x0>70){
+      ctx.fillStyle='#fff'; ctx.font='600 13px system-ui';
+      ctx.fillText(CN[s.label]||s.label, x0+8, pad.t+22);
+      ctx.font='11.5px system-ui';
+      ctx.fillText(`${mmss(s.start_s)} - ${mmss(s.end_s)}`, x0+8, pad.t+39);
+    }
+  }
+}
+
+function drawTruth(bars){
+  const cv=$('truth');
+  if(!bars || !bars.length){ cv.style.display='none'; return; }
+  cv.style.display='block';
+  const {ctx,w,h}=fit(cv);
+  ctx.clearRect(0,0,w,h);
+  const pad={l:10,r:10,t:4,b:4};
+  const dur=Math.max(...bars.map(b=>b.end_s),1);
+  for(const b of bars){
+    const x0=pad.l+(b.start_s/dur)*(w-pad.l-pad.r);
+    const x1=pad.l+(b.end_s/dur)*(w-pad.l-pad.r);
+    ctx.fillStyle=COLORS[b.label]||'#666';
+    ctx.globalAlpha=0.45;
+    ctx.fillRect(x0,pad.t,Math.max(x1-x0,1),h-pad.t-pad.b);
+    ctx.globalAlpha=1;
+  }
+  // 文字画在深色底上，避免被色块压住看不清
+  const label='真实标签（仅演示回放有）';
+  ctx.font='11px system-ui';
+  const tw = ctx.measureText(label).width;
+  ctx.fillStyle='rgba(13,18,32,0.82)';
+  ctx.fillRect(pad.l+2, pad.t, tw+12, h-pad.t-pad.b);
+  ctx.fillStyle='#9fb0cc';
+  ctx.fillText(label, pad.l+8, pad.t+13);
+}
+
+function drawConf(res){
+  const cv=$('conf'); const {ctx,w,h}=fit(cv);
+  ctx.clearRect(0,0,w,h);
+  const pad={l:42,r:10,t:10,b:18};
+  const dur=Math.max(res.duration,1);
+  const yOf=(c)=> pad.t + (1-(c-0.3)/0.7)*(h-pad.t-pad.b);
+  ctx.strokeStyle='#1b2438'; ctx.fillStyle='#5d6a83'; ctx.font='10.5px system-ui';
+  for(const c of [0.4,0.6,0.8,1.0]){
+    const y=yOf(c);
+    ctx.beginPath(); ctx.moveTo(pad.l,y); ctx.lineTo(w-pad.r,y); ctx.stroke();
+    ctx.fillText(c.toFixed(1), 14, y+3);
+  }
+  ctx.beginPath();
+  res.per_window.forEach((p,i)=>{
+    const x=pad.l+(p.t_s/dur)*(w-pad.l-pad.r);
+    const y=yOf(p.conf);
+    i?ctx.lineTo(x,y):ctx.moveTo(x,y);
+  });
+  ctx.strokeStyle='#c9d4ea'; ctx.lineWidth=1.3; ctx.stroke();
+  ctx.fillStyle='#5d6a83'; ctx.fillText('逐秒置信度', w-pad.r-70, pad.t+11);
+}
+
+function drawLegend(){
+  $('legend').innerHTML = LABELS.map(k=>
+    `<span><span class="dot" style="background:${COLORS[k]}"></span>${CN[k]}</span>`).join('');
+}
+
+function renderTable(res){
+  let html = '<tr><th>#</th><th>时间段</th><th>时长</th><th>活动</th><th>置信度</th></tr>';
+  res.segments.forEach((s,i)=>{
+    html += `<tr>
+      <td class="num">${i+1}</td>
+      <td class="num">${mmss(s.start_s)} — ${mmss(s.end_s)}</td>
+      <td class="num">${(s.end_s-s.start_s).toFixed(0)} 秒</td>
+      <td><span style="color:${COLORS[s.label]}">${CN[s.label]||s.label}</span></td>
+      <td class="num">${s.confidence.toFixed(2)}</td></tr>`;
+  });
+  $('segs').innerHTML = html;
+}
+
+/* ---------- 绑定 ---------- */
+$('btnStart').onclick = startRecording;
+$('btnStop').onclick = stopRecording;
+$('btnAnalyzeFile').onclick = analyzeFile;
+$('btnDemo').onclick = ()=>startDemo(false);
+$('btnDemoFast').onclick = ()=>startDemo(true);
+$('btnDemoStop').onclick = ()=>endDemo(false);
+window.addEventListener('resize', ()=>{ if(sparkBuf.length) drawSpark(); });
+
+/* 一键演示：打开 /?demo 会自动切到"演示回放"并跑完整个流程（答辩时省操作） */
+if(location.search.includes('demo')){
+  document.querySelector('.tab[data-tab="demo"]').click();
+  setTimeout(()=>startDemo(true), 300);
+}
+</script>
+</body>
+</html>

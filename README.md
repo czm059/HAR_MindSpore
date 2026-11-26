@@ -107,6 +107,32 @@ python scripts/08_error_analysis.py
 python scripts/07_export_mindir.py
 ```
 
+### 4. 网页端（上传 / 录制 / 回放 → 自动分段）
+
+不想敲命令的话，有一个零依赖的本地网页应用：把一段加速度数据喂进去，直接输出
+「第几分几秒到第几分几秒在做什么」。
+
+```bash
+python app.py                # 然后浏览器打开 http://127.0.0.1:8000
+python app.py --port 8123    # 换端口
+python app.py --host 0.0.0.0 # 让局域网（手机）可访问
+```
+
+三种输入方式：
+
+- **实时录制**：网页里点「开始录制」，用设备加速度计采集，停止后立即出分段结果。
+  浏览器只在 `localhost` 或 `https` 下允许读取传感器；手机通过电脑 IP 访问时，
+  若拿不到数据，请改用下面两种方式。
+- **上传 CSV**：需要时间列（`time_s`/`time`/`timestamp`）与三轴加速度列
+  （`ax_m_s2`/`ax`/`x` 等）。手机端可用 Sensor Logger、Physics Toolbox 等 App 导出 CSV。
+- **演示回放**：用预录的 4 段真实手机数据模拟实时采集（答辩现场最稳，不依赖传感器）。
+  打开 `http://127.0.0.1:8000/?demo` 可一键跑完整个演示流程。
+
+推理链路与命令行 `scripts/09_segment_timeline.py` 完全一致（同一套 `src/timeline.py`），
+已验证同一份数据两边输出逐段相同。`/api/analyze` 也接受 `{"mode":"segment"}`，
+返回整段单一结论（单段识别）。
+
+
 这些汇总和导出脚本依赖前面脚本生成的结果文件。`05_phone_test.py` 和 `06_cross_device_diag.py` 属于可选的手机跨设备实验，需要另外准备符合脚本要求的手机传感器 CSV 数据。`09_segment_timeline.py` 做长片段活动时间线识别：输入一段长 CSV（或用 `--files` 拼接多个 30 秒片段），输出"第 X 秒到第 Y 秒是什么活动"、逐段置信度和彩色时间线图。
 
 ## 输出文件
