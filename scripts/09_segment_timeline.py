@@ -37,7 +37,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from config import FEATURE_AXIS, N_JOBS, PHONE_DIR, USE_LABELS, WINDOW, RATE, RESULT_DIR, FIG_DIR, normalize_label
 from src.dataset import load_raw_windows
 from src.features import extract_features
-from src.timeline import coalesce, merge_short, sliding_windows, smooth_labels
+from src.timeline import (coalesce, merge_short, refine_boundaries, sliding_windows,
+                           smooth_labels)
 
 CLS4 = ["walk", "stairs", "bike", "jog"]
 COLORS = {"walk": "#4c9be8", "stairs": "#f5a623", "bike": "#7ed321", "jog": "#d0021b"}
@@ -143,6 +144,8 @@ def main():
     ap.add_argument("--stride", type=float, default=1.0, help="滑动步长（秒，默认 1）")
     ap.add_argument("--win", type=float, default=3.0, help="窗口长度（秒，默认 3）")
     ap.add_argument("--min-seg", type=float, default=2.0, help="最短时间段（秒，默认 2）")
+    ap.add_argument("--refine", action="store_true",
+                        help="开启边界强度校正（适合多活动拼接的演示片段；单活动录音会变差，故默认关闭）")
     ap.add_argument("--name", default=None, help="输出文件前缀")
     args = ap.parse_args()
 
@@ -180,6 +183,8 @@ def main():
         i = j + 1
     segs = merge_short(coalesce(segs), args.min_seg)
     segs = coalesce(segs)
+    if args.refine:
+        segs = refine_boundaries(xyz, segs)
 
     print(f"== 时间线 {name}（总长 {total:.1f}s，{args.win:.0f}s 窗 / {args.stride:.0f}s 步长，"
           f"RF 26 维 胸戴{798}窗" + (f" + 手机{n_phone}窗" if n_phone else "") + "）==")
