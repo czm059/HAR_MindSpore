@@ -37,9 +37,9 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
-from config import PHONE_DIR, RATE, REST_RMS, USE_LABELS   # noqa: E402
+from config import PHONE_DIR, RATE, USE_LABELS   # noqa: E402
 from src.phone import CLS4, align_axes, read_phone, resample50, split_windows  # noqa: E402
-from src.timeline import ALL_LABELS, classify_segment, predict_timeline, train_rf  # noqa: E402
+from src.timeline import classify_segment, predict_timeline, train_rf  # noqa: E402
 
 WEB_DIR = ROOT / "web"
 
@@ -127,7 +127,7 @@ def analyze(payload):
     for s in res["segments"]:
         s["start_mmss"] = mmss(s["start_s"])
         s["end_mmss"] = mmss(s["end_s"])
-    res["labels"] = ALL_LABELS
+    res["labels"] = CLS4
     res["n_windows"] = len(res["per_window"])
     return res
 
@@ -137,36 +137,10 @@ def mmss(sec: float) -> str:
     return f"{int(sec // 60):d}:{int(round(sec % 60)):02d}"
 
 
-def demo_payload(kind: str = "activity"):
-    """演示回放数据
-
-    kind="activity"：4 段运动拼成 120 秒（默认，答辩主演示）
-    kind="rest"    ：18 秒静止 + 30 秒走路，用来演示「静止」判定
-    """
-    base = Path(PHONE_DIR)
-    if kind == "rest":
-        static_name = "P02_static_bag_other_2026-11-25T13-59-54-468Z.csv"
-        walk_name = "P02_walk_front_pocket_2026-11-25T14-03-58-411Z.csv"
-        missing = [n for n in (static_name, walk_name) if not (base / n).exists()]
-        if missing:
-            raise FileNotFoundError(f"演示数据缺失：{missing}")
-        s = read_phone(base / static_name)
-        w = read_phone(base / walk_name)
-        s50 = resample50(s["t"], s["xyz"])[:18 * RATE]
-        w50 = resample50(w["t"], w["xyz"])
-        xyz = np.concatenate([s50, w50], axis=0)
-        t = np.arange(len(xyz)) / RATE
-        d1 = len(s50) / RATE
-        return dict(fs=RATE, duration=round(float(len(xyz) / RATE), 1),
-                    bounds=[dict(label="rest", start_s=0.0, end_s=round(d1, 1),
-                                 position=s["position"], file=static_name),
-                            dict(label="walk", start_s=round(d1, 1),
-                                 end_s=round(float(len(xyz) / RATE), 1),
-                                 position=w["position"], file=walk_name)],
-                    samples=[[round(float(ti), 4), round(float(a), 4), round(float(b), 4),
-                              round(float(c), 4)] for ti, (a, b, c) in zip(t, xyz)])
-
+def demo_payload():
+    """把 4 段演示数据拼成连续 50Hz 样本（前端做"实时回放"）"""
     chunks, bounds, cursor = [], [], 0.0
+    base = Path(PHONE_DIR)
     missing = []
     for name in DEMO_FILES:
         p = base / name
@@ -231,13 +205,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._serve_file(target)
             if p == "/api/health":
                 ensure_model()
-                return self._json(dict(ok=True, model="RF 26-dim (chest 4-class) + 静止强度规则",
-                                       labels=ALL_LABELS, rest_rms=REST_RMS,
+                return self._json(dict(ok=True, model="RF 26-dim (chest 4-class)", labels=CLS4,
                                        phone_dir=str(PHONE_DIR), uptime_s=round(time.time() - T_START, 1),
                                        window_s=3.0, stride_s=1.0))
             if p == "/api/demo":
-                kind = "rest" if "kind=rest" in self.path else "activity"
-                return self._json(demo_payload(kind))
+                return self._json(demo_payload())
             return self._json({"error": "not found"}, 404)
         except Exception as exc:  # noqa: BLE001
             return self._json({"error": str(exc)}, 500)

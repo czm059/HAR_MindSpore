@@ -82,13 +82,6 @@ LEARNING_RATE = 1e-3
 # 此时用环境变量 HAR_N_JOBS=1 关闭并行即可，不影响结果的可复现性。
 N_JOBS = int(os.environ.get("HAR_N_JOBS", "-1"))
 
-# ---------- 静止判定（规则，不走模型） ----------
-# 4 类部署集只含运动，静止由「运动强度」阈值判定（部署时等价于 GPS 判定的替身）。
-# 阈值依据实测手机数据：静止段 0.5~8Hz 模值 RMS = 0.00 / 0.06，
-# 最弱的真实运动（骑车揣前裤袋）为 0.37，故取 0.15，两侧各留约 2.5 倍余量。
-REST_RMS = 0.15
-REST_LABEL = "rest"
-
 # ---------- 输出目录 ----------
 for _d in (OUTPUT_DIR, FIG_DIR, RESULT_DIR):
     _d.mkdir(parents=True, exist_ok=True)

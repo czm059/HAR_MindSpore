@@ -125,7 +125,7 @@
         <button class="danger" id="btnDemoStop" disabled>■ 停止并分析</button>
       </div>
       <div class="live">
-        <div>已回放 <b id="demoSec">0.0</b> s / <span id="demoTotal">120</span> s</div>
+        <div>已回放 <b id="demoSec">0.0</b> s / 120 s</div>
       </div>
     </div>
 
@@ -154,14 +154,13 @@
   <div class="foot">
     模型：26 维方位不变特征 + 随机森林，仅在 UCI mHealth 胸戴数据上训练（4 类：走路/楼梯/骑车/跑步），
     <b>未使用你上传的数据参与训练</b>，因此结果代表真实的跨设备表现。
-    静止（「静止」灰色段）不交给模型，而是按运动强度阈值判定——站着不动时不会给出一个错误的运动标签。
   </div>
 </div>
 
 <script>
-const COLORS = {walk:'#4c9be8', stairs:'#f5a623', bike:'#7ed321', jog:'#d0021b', rest:'#8b99b3'};
-const CN = {walk:'走路', stairs:'上楼梯', bike:'骑车', jog:'跑步', rest:'静止'};
-const LABELS = ['walk','stairs','bike','jog','rest'];
+const COLORS = {walk:'#4c9be8', stairs:'#f5a623', bike:'#7ed321', jog:'#d0021b'};
+const CN = {walk:'走路', stairs:'上楼梯', bike:'骑车', jog:'跑步'};
+const LABELS = ['walk','stairs','bike','jog'];
 
 const $ = (id) => document.getElementById(id);
 const msg = (t, cls='') => { const m=$('msg'); m.textContent=t; m.className='msg '+cls; };
@@ -279,15 +278,13 @@ let demo = {timer:null, samples:[], data:null, cursor:0, fast:false};
 async function startDemo(fast){
   msg('正在载入演示数据…');
   try{
-    const kind = location.search.includes('rest') ? 'rest' : 'activity';
-    if(!demo.data || demo.kind !== kind){
-      const r = await fetch('/api/demo' + (kind==='rest' ? '?kind=rest' : ''));
+    if(!demo.data){
+      const r = await fetch('/api/demo');
       const j = await r.json();
       if(j.error) throw new Error(j.error);
-      demo.data = j; demo.kind = kind;
+      demo.data = j;
     }
     const d = demo.data;
-    $('demoTotal').textContent = Math.round(d.duration);
     demo.samples = []; demo.cursor = 0; demo.fast = !!fast;
     const rate = d.fs || 50;
     const stepMs = fast ? 15 : Math.round(1000/rate);
