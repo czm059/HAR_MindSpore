@@ -34,13 +34,11 @@ from sklearn.ensemble import RandomForestClassifier
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from config import N_JOBS, USE_LABELS, WINDOW, RATE, RESULT_DIR, FIG_DIR
+from config import N_JOBS, PHONE_DIR, USE_LABELS, WINDOW, RATE, RESULT_DIR, FIG_DIR, normalize_label
 from src.dataset import load_raw_windows
 from src.features import extract_features
 
 CLS4 = ["walk", "stairs", "bike", "jog"]
-LABEL_MAP = {"run": "jog"}  # P02 label 写法 run -> 模型类别名 jog
-PHONE_DIR = Path(__file__).resolve().parent.parent.parent / "a机器学习1122"
 COLORS = {"walk": "#4c9be8", "stairs": "#f5a623", "bike": "#7ed321", "jog": "#d0021b"}
 
 
@@ -82,7 +80,7 @@ def load_phone_windows(subj):
     xs, ys = [], []
     for p in sorted(PHONE_DIR.glob(f"{subj}_*.csv")):
         t, xyz, raw = load_csv_signal(p)
-        label = LABEL_MAP.get(raw, raw)
+        label = normalize_label(raw)
         if label not in CLS4:
             continue
         x50 = resample50(t, xyz)

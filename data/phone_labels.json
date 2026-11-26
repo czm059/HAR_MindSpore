@@ -1,5 +1,7 @@
 {
-  "_note": "文件名->真实活动 的覆盖映射（05 自动读取，key 不存在的条目无效）。P02 的 label 列写的是 run，模型类别集用 jog，需覆盖；static 为类外（静态由 GPS 判定），05 自动将其不计入准确率。旧 P01 三段（2026-11-19）已移除，历史结果见 outputs/results/phone_test_p01_legacy.json。",
+  "_note": "文件名 -> 真实活动 的覆盖映射（05/06/09/10 自动读取，key 不存在的条目无效）。用于修正「CSV 里 label 列标错」的文件；label 写成 run 的已由 config.LABEL_ALIAS 自动映射为 jog，此处仍显式列出以便查阅。static 为类外活动（静态交给 GPS 判定），脚本自动不计入准确率。旧 P01 三段（2026-11-19）已移除，历史结果见 outputs/results/phone_test_p01_legacy.json。",
+  "P01_run_hand_swing_2026-11-25T09-41-41-752Z.csv": "jog",
+  "P01_run_hand_viewing_2026-11-25T09-42-26-879Z.csv": "jog",
   "P02_run_hand_swing_2026-11-25T14-22-41-358Z.csv": "jog",
   "P02_run_hand_viewing_2026-11-25T14-23-34-216Z.csv": "jog"
 }

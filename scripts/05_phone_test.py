@@ -35,7 +35,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import mindspore as ms
 
-from config import DATA_DIR, RATE, RESULT_DIR, USE_LABELS, WINDOW
+from config import DATA_DIR, PHONE_DIR, RATE, RESULT_DIR, USE_LABELS, WINDOW, normalize_label
 from src.models import MotionCNN
 
 NAMES = list(USE_LABELS.values())
@@ -75,8 +75,7 @@ def align_axes(xyz):
 
 def main():
     parser = argparse.ArgumentParser()
-    default_dir = Path(__file__).resolve().parent.parent.parent / "a机器学习1122"
-    parser.add_argument("--data-dir", default=str(default_dir))
+    parser.add_argument("--data-dir", default=str(PHONE_DIR))
     parser.add_argument("--pattern", default="P*.csv")
     parser.add_argument("--labels", default=None,
                         help="文件名->真实标签 的 JSON（覆盖 CSV 的 label 列）；"
@@ -104,7 +103,7 @@ def main():
     all_true, all_pred = [], []
     for path in sorted(Path(args.data_dir).glob(args.pattern)):
         t, xyz, csv_label, participant = load_phone_csv(path)
-        label = overrides.get(path.name, csv_label)
+        label = normalize_label(overrides.get(path.name, csv_label))
         if label != csv_label:
             print(f"{path.name}: 真实标签 {label}（CSV 标为 {csv_label}，已被 {labels_file.name} 覆盖）")
         xyz50 = resample_to_50hz(t, xyz)

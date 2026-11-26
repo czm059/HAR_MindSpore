@@ -22,6 +22,28 @@ if _DATASET_ENV:
 else:
     DATASET_ZIP = next((p for p in _ZIP_CANDIDATES if p.exists()), _ZIP_CANDIDATES[0])
 
+# 手机真机数据目录（P*.csv，每文件单一活动/单一被试）。
+# 优先环境变量 HAR_PHONE_DIR，其次仓库上一级的「小组成员的数据采集」，
+# 兼容旧交接机的 a机器学习1122 目录。
+_PHONE_CANDIDATES = [
+    ROOT.parent / "小组成员的数据采集",
+    ROOT.parent / "a机器学习1122",
+]
+_PHONE_ENV = os.environ.get("HAR_PHONE_DIR")
+if _PHONE_ENV:
+    PHONE_DIR = Path(_PHONE_ENV).expanduser().resolve()
+else:
+    PHONE_DIR = next((p for p in _PHONE_CANDIDATES if p.is_dir()), _PHONE_CANDIDATES[0])
+
+# 手机 CSV 的 label 列写法与模型类别名的对应关系。
+# P02 的 label 列写 run，模型类别集里对应 jog；新数据按同一约定标注即可。
+LABEL_ALIAS = {"run": "jog"}
+
+
+def normalize_label(label: str) -> str:
+    """把手机数据里的标签写法统一成模型类别名（run -> jog）。"""
+    return LABEL_ALIAS.get(label, label)
+
 # ---------- 信号参数 ----------
 RATE = 50                      # 采样率 Hz（胸戴三轴加速度计）
 WINDOW_SECONDS = 3             # 窗口长度（秒）

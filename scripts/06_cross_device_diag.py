@@ -12,6 +12,7 @@ CSV label 列正确；标错的文件仍可用 data/phone_labels.json 覆盖真�
 3. RF（12 维模值特征，胸戴全量训练）跨设备预测：模值特征通路是否抗跨设备
 运行: E:/python_ziliao/.venv-ms311/Scripts/python.exe scripts/06_cross_device_diag.py
 """
+import argparse
 import csv
 import json
 import sys
@@ -23,7 +24,7 @@ from sklearn.ensemble import RandomForestClassifier
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from config import DATA_DIR, N_JOBS, RATE, RESULT_DIR, USE_LABELS, WINDOW
+from config import DATA_DIR, N_JOBS, PHONE_DIR, RATE, RESULT_DIR, USE_LABELS, WINDOW, normalize_label
 from src.dataset import load_raw_windows
 from src.features import extract_features
 
@@ -60,7 +61,11 @@ def align_axes(xyz_t3):
 
 
 def main():
-    default_dir = Path(__file__).resolve().parent.parent.parent / "a机器学习1122"
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--data-dir", default=str(PHONE_DIR),
+                        help=f"手机 CSV 目录（默认 config.PHONE_DIR = {PHONE_DIR}）")
+    args = parser.parse_args()
+
     labels_file = DATA_DIR / "phone_labels.json"
     overrides = json.loads(labels_file.read_text(encoding="utf-8")) if labels_file.exists() else {}
 
@@ -85,12 +90,12 @@ def main():
     print(f"\n  （RF 特征通路在胸戴数据上的训练集精度: {rf.score(F, y):.4f}）")
 
     print("\n== 2)+3) 逐手机文件（真实标签来自 phone_labels.json）==")
-    for path in sorted(default_dir.glob("P*.csv")):
+    for path in sorted(Path(args.data_dir).glob("P*.csv")):
         rows = list(csv.DictReader(open(path)))
         t = np.array([float(r["time_s"]) for r in rows])
         xyz = np.array([[float(r["ax_m_s2"]), float(r["ay_m_s2"]), float(r["az_m_s2"])] for r in rows])
         xyz50 = resample_to_50hz(t, xyz)
-        truth = overrides.get(path.name, sorted(set(r["label"] for r in rows))[0])
+        truth = normalize_label(overrides.get(path.name, sorted(set(r["label"] for r in rows))[0]))
 
         phone_rms = hp_rms(xyz50)
         aligned, _ = align_axes(xyz50)
@@ -101,7 +106,8 @@ def main():
         uniq, cnt = np.unique(pred, return_counts=True)
         dist = ", ".join(f"{NAMES[i]}×{int(c)}" for i, c in zip(uniq, cnt))
 
-        pos = path.name.split("_")[2]
+        # 位置优先取 CSV 的 position 列（文件名可能不规范，如带空格/后缀 " 2"）
+        pos = (rows[0].get("position") or "").strip() or path.name.split("_")[2]
         print(f"\n{path.name}  真实={truth}  位置={pos}")
         if truth in chest_rms:
             ref = chest_rms[truth]
