@@ -43,12 +43,13 @@ from src.timeline import classify_segment, predict_timeline, train_rf  # noqa: E
 
 WEB_DIR = ROOT / "web"
 
-# 演示回放用的 4 段（同一被试 P02，网页 demo 与排名脚本用的就是这 4 段）
+# 演示回放用的 4 段（同一被试 P02，四类齐全；由 scripts/10_phone_rank.py 自动推荐，
+# 并在 4 个候选被试里按「边界误差最小」实测挑选：平均 1.7s，见 outputs/results/）
 DEMO_FILES = [
     "P02_walk_front_pocket_2026-11-25T14-03-58-411Z.csv",
     "P02_stairs_front_pocket_2026-11-25T14-19-43-718Z.csv",
     "P02_bike_bag_other_2026-11-25T14-15-56-917Z.csv",
-    "P02_run_hand_swing_2026-11-25T14-22-41-358Z.csv",
+    "P02_run_front_pocket_2026-11-27T10-23-28-740Z.csv",
 ]
 DEMO_TRUTH = [("walk", 0, 30), ("stairs", 30, 60), ("bike", 60, 90), ("jog", 90, 120)]
 

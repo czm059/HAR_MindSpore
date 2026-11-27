@@ -175,12 +175,11 @@ def main():
     cnn_ready = False
     try:
         import mindspore as ms
-        from config import FEATURE_AXIS, RESULT_DIR as _RD
         from src.models import MotionCNN
-        pp = np.load(_RD / "cnn_full_preprocess.npz")
+        pp = np.load(RESULT_DIR / "cnn_full_preprocess.npz")
         mean, std = pp["mean"], pp["std"]
         net = MotionCNN(len(NAMES7))
-        ms.load_checkpoint(str(_RD / "cnn_full.ckpt"), net=net, strict_load=True)
+        ms.load_checkpoint(str(RESULT_DIR / "cnn_full.ckpt"), net=net, strict_load=True)
         net.set_train(False)
         cnn_ready = True
         print("CNN 部署模型已加载（7 类）")
