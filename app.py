@@ -27,6 +27,7 @@ import csv
 import io
 import json
 import mimetypes
+import socket
 import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -37,7 +38,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
-from config import (INFER_STRIDE_S, INFER_WINDOW_S, LOW_CONF_THRESHOLD,  # noqa: E402
+from config import (FEATURE_DIM, INFER_STRIDE_S, INFER_WINDOW_S, LOW_CONF_THRESHOLD,  # noqa: E402
                     PHONE_DIR, RATE, SINGLE_MODE_MAX_S, USE_LABELS)
 from src.phone import CLS4, align_axes, read_phone, resample50, split_windows  # noqa: E402
 from src.timeline import classify_segment, predict_timeline, train_rf  # noqa: E402
@@ -63,7 +64,7 @@ def ensure_model():
     if RF is None:
         t0 = time.time()
         RF = train_rf()
-        print(f"[model] RF 26 维已就绪（{time.time() - t0:.1f}s）", flush=True)
+        print(f"[model] RF {FEATURE_DIM} 维已就绪（{time.time() - t0:.1f}s）", flush=True)
     return RF
 
 
@@ -234,7 +235,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._serve_file(target)
             if p == "/api/health":
                 ensure_model()
-                return self._json(dict(ok=True, model="RF 26-dim (chest 4-class)", labels=CLS4,
+                return self._json(dict(ok=True, model=f"RF {FEATURE_DIM}-dim (chest 4-class)", labels=CLS4,
                                        phone_dir=str(PHONE_DIR), uptime_s=round(time.time() - T_START, 1),
                                        window_s=INFER_WINDOW_S, stride_s=INFER_STRIDE_S))
             if p == "/api/demo":
@@ -261,16 +262,46 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": str(exc)}, 400)
 
 
+def lan_ips():
+    """列出本机内网地址（手机需要用这个地址访问）"""
+    ips = []
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        ips.append(s.getsockname()[0])
+        s.close()
+    except OSError:
+        pass
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ip = info[4][0]
+            if not ip.startswith("127.") and ip not in ips:
+                ips.append(ip)
+    except OSError:
+        pass
+    return ips
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--host", default="0.0.0.0",
+                    help="监听地址；默认 0.0.0.0（同一 Wi-Fi 下的手机可访问）")
     ap.add_argument("--port", type=int, default=8000)
+    ap.add_argument("--local-only", action="store_true", help="只允许本机访问（等价于 --host 127.0.0.1）")
     ap.add_argument("--no-preload", action="store_true", help="启动时不预训练模型（首次请求再加载）")
     args = ap.parse_args()
+    if args.local_only:
+        args.host = "127.0.0.1"
 
     print("=" * 62)
     print("  IMU 运动识别 · 本地网页服务")
-    print(f"  打开浏览器访问:  http://{'127.0.0.1' if args.host in ('0.0.0.0', '') else args.host}:{args.port}")
+    print(f"  本机访问:        http://127.0.0.1:{args.port}")
+    if args.host in ("0.0.0.0", ""):
+        for ip in lan_ips():
+            print(f"  手机/同网访问:   http://{ip}:{args.port}")
+        print("  提示：手机需与本机连同一 Wi-Fi；首次连接若被防火墙拦截，请允许 Python 访问专用网络")
+    else:
+        print(f"  监听地址:        http://{args.host}:{args.port}")
     print(f"  手机数据目录:    {PHONE_DIR}")
     print("  Ctrl+C 结束")
     print("=" * 62)

@@ -84,10 +84,53 @@
   body.ppt table { font-size:15px; }
   body.ppt th, body.ppt td { padding:10px 12px; }
   body.ppt .legend { font-size:14px; }
+
+  html, body { max-width:100%; overflow-x:hidden; }
+  *, *::before, *::after { box-sizing: border-box; }
+  /* ---------- 手机 / 窄屏 ---------- */
+  .warn { display:none; margin:0 0 12px; padding:10px 14px; border-radius:10px;
+          background:#3a2a12; border-left:4px solid #f59e0b; color:#f5c477;
+          font-size:13px; line-height:1.6; }
+  .warn.show { display:block; }
+  @media (max-width: 720px) {
+    .wrap { padding:12px 12px 24px; max-width:100%; }
+    header { flex-wrap:wrap; gap:10px; }
+    h1 { font-size:18px; }
+    .sub { font-size:12.5px; }
+    .ghost { font-size:12px; padding:8px 12px; }
+    .tabs { width:100%; }
+    .tabs { display:grid; grid-template-columns:repeat(3, minmax(0,1fr)); gap:6px; }
+    .tab { min-width:0; text-align:center; white-space:nowrap; overflow:hidden;
+           text-overflow:ellipsis; padding:11px 4px; font-size:12.5px; }
+    .row { display:grid; grid-template-columns:1fr; gap:8px; }
+    .row > button { width:100%; }
+    .live { flex-wrap:wrap; gap:12px; }
+    input[type=file] { max-width:100%; }
+    button { max-width:100%; }
+    table { display:block; overflow-x:auto; white-space:nowrap; }
+    .row { flex-wrap:wrap; gap:8px; }
+    .row button { min-height:44px; flex:1 1 auto; }
+    .stat { grid-template-columns:1fr 1fr; }
+    .stat b { font-size:20px; }
+    #wave { height:150px; }
+    #tl { height:96px; }
+    #conf { height:96px; }
+    #truth { height:26px; }
+    .verdict .big { font-size:32px !important; }
+    table { font-size:12.5px; }
+    th, td { padding:8px 6px; }
+    .foot { font-size:11.5px; }
+    body.ppt .wrap { padding:10px 10px 16px; }
+    body.ppt .verdict .big { font-size:30px; }
+    body.ppt #wave { height:170px; }
+    body.ppt #tl { height:110px; }
+    body.ppt #conf { height:100px; }
+  }
 </style>
 </head>
 <body>
 <div class="wrap">
+  <div class="warn" id="warn"></div>
   <header>
     <div class="logo">🏃</div>
     <h1>运动识别 · 自动分段</h1>
@@ -173,8 +216,9 @@
 
     <table id="segs"></table>
     <div class="foot">
-      边界会滞后约 2~5 秒：算法以 3 秒为窗口、1 秒为步长，这是窗口长度的固有分辨率。
-      置信度偏低的段（如楼梯）建议人工复核。
+      分段时间线按 2 秒窗 / 0.5 秒步长滑窗判定，再做平滑与短段合并；实测多活动拼接的边界误差约 0~4 秒
+      （两种活动信号越像，边界越容易偏，例如走路↔上楼梯）。短于 60 秒左右的录音若整段只有一个活动，
+      会直接给一个结论、不做切分。
     </div>
   </div>
 
@@ -562,6 +606,23 @@ if(location.search.includes('demo')){
   document.querySelector('.tab[data-tab="demo"]').click();
   setTimeout(()=>startDemo(true), 300);
 }
+
+/* 手机通过局域网 http 访问时，浏览器禁止读取加速度传感器：
+   直接说明原因，并把入口切到「上传 CSV」，避免用户反复点录制却没反应。 */
+(function secureContextGuard(){
+  const host = location.hostname;
+  const isLocal = host === 'localhost' || host === '127.0.0.1' || host === '::1';
+  if (window.isSecureContext || isLocal) return;
+  const w = $('warn');
+  if (!w) return;
+  w.classList.add('show');
+  w.innerHTML = '当前是<b>手机/局域网 http 访问</b>，浏览器<b>禁止读取加速度传感器</b>，所以「实时录制」用不了。'
+    + '请改用 <b>「上传 CSV」</b>（把电脑上录的文件发到手机，点按钮选文件即可）；'
+    + '只想看效果的话，「演示回放」最省事。';
+  const b = $('btnStart');
+  if (b) { b.disabled = true; b.textContent = '手机上不可用（需 HTTPS）'; }
+  document.querySelector('.tab[data-tab="up"]').click();
+})();
 </script>
 </body>
 </html>
