@@ -60,6 +60,30 @@
   .stat div{background:#131b2b;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
   .stat span{display:block;color:var(--muted);font-size:11.5px}
   .stat b{font-size:18px}
+
+  /* ---------- PPT / 投影模式 ---------- */
+  .ghost { background:transparent; border:1px solid var(--line); color:var(--muted);
+           padding:6px 12px; font-size:12.5px; border-radius:8px; cursor:pointer; }
+  .ghost:hover { color:var(--fg); border-color:#3b4c72; }
+  .ghost.on { background:#2563eb; border-color:#3b82f6; color:#fff; }
+  .verdict { display:none; }
+  body.ppt .verdict { display:flex; align-items:baseline; gap:16px; margin:4px 0 16px;
+                      padding:14px 20px; border-radius:12px; background:#121a29;
+                      border-left:6px solid #4c9be8; }
+  body.ppt .verdict .big { font-size:46px; font-weight:700; line-height:1.05; }
+  body.ppt .verdict .meta { font-size:17px; color:#9fb0cc; }
+  body.ppt .wrap { max-width:1560px; padding:16px 22px 26px; }
+  body.ppt h1 { font-size:26px; }
+  body.ppt .sub, body.ppt .pane:not(#result), body.ppt .foot { display:none !important; }
+  body.ppt #result { border-color:#31466f; }
+  body.ppt #wave { height:250px; }
+  body.ppt #tl { height:150px; }
+  body.ppt #conf { height:128px; }
+  body.ppt .stat b { font-size:26px; }
+  body.ppt .stat span { font-size:12.5px; }
+  body.ppt table { font-size:15px; }
+  body.ppt th, body.ppt td { padding:10px 12px; }
+  body.ppt .legend { font-size:14px; }
 </style>
 </head>
 <body>
@@ -67,6 +91,8 @@
   <header>
     <div class="logo">🏃</div>
     <h1>运动识别 · 自动分段</h1>
+    <div style="flex:1"></div>
+    <button class="ghost" id="btnPpt" title="快捷键 P">PPT 模式</button>
   </header>
   <div class="sub">
     输入一段加速度数据（上传 CSV、或用手机实时录制），系统会告诉你「第几分几秒到第几分几秒在做什么」：
@@ -137,6 +163,7 @@
     <div class="row" style="justify-content:space-between">
       <div><b id="resTitle">识别结果</b> <span class="badge" id="resMeta"></span></div>
     </div>
+    <div class="verdict" id="verdict"></div>
     <div class="stat" id="stats"></div>
 
     <canvas id="tl"></canvas>
@@ -165,6 +192,9 @@ const CN = {walk:'走路', stairs:'上楼梯', bike:'骑车', jog:'跑步'};
 const LABELS = ['walk','stairs','bike','jog'];
 
 const $ = (id) => document.getElementById(id);
+let UI_SCALE = 1;                        // PPT 模式下整体放大
+const FS = (px) => Math.round(px * UI_SCALE);
+let lastRender = null;                    // 供切换 PPT 模式后重绘
 const msg = (t, cls='') => { const m=$('msg'); m.textContent=t; m.className='msg '+cls; };
 const mmss = (s) => { s=Math.max(0,s); return Math.floor(s/60)+':'+String(Math.round(s%60)).padStart(2,'0'); };
 
@@ -221,7 +251,7 @@ function drawSpark(){
   const span=Math.max(hi-lo,1e-3);
   ctx.strokeStyle='#1b2438';
   ctx.beginPath(); ctx.moveTo(pad.l,h-pad.b); ctx.lineTo(w-pad.r,h-pad.b); ctx.stroke();
-  ctx.fillStyle='#5d6a83'; ctx.font='10.5px system-ui';
+  ctx.fillStyle='#5d6a83'; ctx.font=FS(10.5)+'px system-ui';
   ctx.fillText(lo.toFixed(1), 4, h-pad.b);
   ctx.fillText(hi.toFixed(1), 4, pad.t+10);
   ctx.beginPath();
@@ -319,7 +349,7 @@ function drawDemoSpark(){
     i?ctx.lineTo(x,y):ctx.moveTo(x,y);
   });
   ctx.strokeStyle='#7ed321'; ctx.lineWidth=1.1; ctx.stroke();
-  ctx.fillStyle='#5d6a83'; ctx.font='10.5px system-ui';
+  ctx.fillStyle='#5d6a83'; ctx.font=FS(10.5)+'px system-ui';
   ctx.fillText('回放中 · 加速度模值', 4, 12);
 }
 
@@ -348,6 +378,8 @@ async function analyze(payload, sourceName, truthBars){
 }
 
 function render(res, sourceName, truthBars){
+  lastRender = {res, sourceName, truthBars};
+  ['wave', 'tl', 'conf'].forEach(id => { const el = $(id); if (el) el.style.display = 'block'; });
   $('result').style.display='block';
   $('resTitle').textContent = '识别结果 · ' + (sourceName||'');
   const modeTag = res.single_mode ? " · 按单段判定（<60 秒）" : "";
@@ -359,12 +391,36 @@ function render(res, sourceName, truthBars){
   // 多活动输入时"整段只判一个"没有意义，所以显示「占比最多的活动」+ 窗口数，
   // 单活动输入时它就等于单段识别的结论。
   const ovN = ov ? (ov.votes[ov.label]||0) : 0;
+  // 与时间线同源：取覆盖时长最长的段作为「主要活动」
+  const segDom = res.segments.slice().sort(
+    (a,b) => (b.end_s-b.start_s) - (a.end_s-a.start_s))[0];
+  const domLabel = segDom ? segDom.label : (ov ? ov.label : '');
+  const domText = segDom
+    ? `${CN[segDom.label]||segDom.label} <small style="color:#8b99b3;font-size:12px">${Math.round(segDom.end_s-segDom.start_s)} 秒</small>`
+    : (ov ? `${CN[ov.label]||ov.label} <small style="color:#8b99b3;font-size:12px">${ovN}/${ov?ov.windows:0} 窗</small>` : '—');
   $('stats').innerHTML = `
     <div><span>总时长</span><b>${mmss(res.duration)}</b></div>
     <div><span>识别出的段</span><b>${res.segments.length}</b></div>
-    <div><span>占比最多的活动</span><b style="color:${ov?COLORS[ov.label]:'#fff'}">${ov?CN[ov.label]:'—'} <small style="color:#8b99b3;font-size:12px">${ovN}/${ov?ov.windows:0} 窗</small></b></div>
+    <div><span>主要活动（占用时长最长）</span><b style="color:${COLORS[domLabel]||'#fff'}">${domText}</b></div>
     <div><span>平均置信度</span><b>${totalConf.toFixed(2)}</b></div>
     <div><span>最低段置信度</span><b>${minConf.toFixed(2)}</b></div>`;
+
+  // 大结论横幅（PPT 模式下显示）：单段给结论，多段给活动序列
+  const v = $('verdict');
+  if (v) {
+    if (res.single_mode && res.segments.length === 1) {
+      const s = res.segments[0];
+      v.innerHTML = `<span class="big" style="color:${COLORS[s.label]||'#fff'}">${CN[s.label]||s.label}</span>
+        <span class="meta">整段判定 · 置信度 ${s.confidence.toFixed(2)} · 时长 ${mmss(res.duration)}</span>`;
+    } else if (res.segments.length) {
+      const seq = res.segments.map(s =>
+        `<span style="color:${COLORS[s.label]||'#fff'}">${CN[s.label]||s.label}</span>`).join('<span style="color:#5d6a83"> → </span>');
+      v.innerHTML = `<span class="big" style="font-size:34px;line-height:1.25">${seq}</span>
+        <span class="meta">共 ${res.segments.length} 段 · 时长 ${mmss(res.duration)}</span>`;
+    } else {
+      v.innerHTML = `<span class="big">—</span><span class="meta">没有识别结果</span>`;
+    }
+  }
 
   drawTimeline(res);
   drawTruth(truthBars);
@@ -385,11 +441,11 @@ function drawTimeline(res){
     ctx.globalAlpha=0.9;
     ctx.fillRect(x0,pad.t,Math.max(x1-x0,1),h-pad.t-pad.b);
     ctx.globalAlpha=1;
-    if(x1-x0>70){
-      ctx.fillStyle='#fff'; ctx.font='600 13px system-ui';
-      ctx.fillText(CN[s.label]||s.label, x0+8, pad.t+22);
-      ctx.font='11.5px system-ui';
-      ctx.fillText(`${mmss(s.start_s)} - ${mmss(s.end_s)}`, x0+8, pad.t+39);
+    if(x1-x0 > 70*UI_SCALE){
+      ctx.fillStyle='#fff'; ctx.font='600 '+FS(13)+'px system-ui';
+      ctx.fillText(CN[s.label]||s.label, x0+8, pad.t+FS(22));
+      ctx.font=FS(11.5)+'px system-ui';
+      ctx.fillText(`${mmss(s.start_s)} - ${mmss(s.end_s)}`, x0+8, pad.t+FS(39));
     }
   }
 }
@@ -412,7 +468,7 @@ function drawTruth(bars){
   }
   // 文字画在深色底上，避免被色块压住看不清
   const label='真实标签（仅演示回放有）';
-  ctx.font='11px system-ui';
+  ctx.font=FS(11)+'px system-ui';
   const tw = ctx.measureText(label).width;
   ctx.fillStyle='rgba(13,18,32,0.82)';
   ctx.fillRect(pad.l+2, pad.t, tw+12, h-pad.t-pad.b);
@@ -426,25 +482,33 @@ function drawConf(res){
   const pad={l:42,r:10,t:10,b:18};
   const dur=Math.max(res.duration,1);
   const yOf=(c)=> pad.t + (1-(c-0.3)/0.7)*(h-pad.t-pad.b);
-  ctx.strokeStyle='#1b2438'; ctx.fillStyle='#5d6a83'; ctx.font='10.5px system-ui';
+  ctx.strokeStyle='#1b2438'; ctx.fillStyle='#5d6a83'; ctx.font=FS(10.5)+'px system-ui';
   for(const c of [0.4,0.6,0.8,1.0]){
     const y=yOf(c);
     ctx.beginPath(); ctx.moveTo(pad.l,y); ctx.lineTo(w-pad.r,y); ctx.stroke();
     ctx.fillText(c.toFixed(1), 14, y+3);
   }
+  // 显示平滑：±2 窗滑动平均（0.5 秒步长时原始曲线过密，仅影响显示，不影响判定）
+  const raw = res.per_window.map(p=>p.conf);
+  const win = 5;
+  const sm = raw.map((_,i)=>{
+    const a=Math.max(0,i-(win-1)/2), b=Math.min(raw.length,i+win/2+0.5);
+    const seg=raw.slice(a,Math.ceil(b));
+    return seg.reduce((x,y)=>x+y,0)/Math.max(seg.length,1);
+  });
   ctx.beginPath();
   res.per_window.forEach((p,i)=>{
     const x=pad.l+(p.t_s/dur)*(w-pad.l-pad.r);
-    const y=yOf(p.conf);
+    const y=yOf(sm[i]);
     i?ctx.lineTo(x,y):ctx.moveTo(x,y);
   });
-  ctx.strokeStyle='#c9d4ea'; ctx.lineWidth=1.3; ctx.stroke();
-  ctx.fillStyle='#5d6a83'; ctx.fillText('逐秒置信度', w-pad.r-70, pad.t+11);
+  ctx.strokeStyle='#c9d4ea'; ctx.lineWidth=1.4; ctx.stroke();
 }
 
 function drawLegend(){
   $('legend').innerHTML = LABELS.map(k=>
-    `<span><span class="dot" style="background:${COLORS[k]}"></span>${CN[k]}</span>`).join('');
+    `<span><span class="dot" style="background:${COLORS[k]}"></span>${CN[k]}</span>`).join('') +
+    `<span style="margin-left:auto;color:#5d6a83">上：活动时间线　下：置信度曲线（平滑显示）</span>`;
 }
 
 function renderTable(res){
@@ -461,6 +525,29 @@ function renderTable(res){
 }
 
 /* ---------- 绑定 ---------- */
+function setPpt(on){
+  document.body.classList.toggle('ppt', on);
+  UI_SCALE = on ? 1.55 : 1;
+  const b = $('btnPpt');
+  if (b) { b.classList.toggle('on', on); b.textContent = on ? '退出 PPT 模式' : 'PPT 模式'; }
+  if (lastRender) {
+    render(lastRender.res, lastRender.sourceName, lastRender.truthBars);
+  } else if (on) {
+    // 直接以 PPT 模式打开、还没有结果时给个指引，避免白屏
+    $('result').style.display = 'block';
+    $('verdict').innerHTML = '<span class="big" style="color:#8b99b3">等待数据</span>' +
+      '<span class="meta">请先上传 CSV / 录制，或打开 <b>/?demo</b> 自动演示</span>';
+    $('stats').innerHTML = '';
+    $('segs').innerHTML = '';
+    ['wave', 'tl', 'conf', 'truth'].forEach(id => { const el = $(id); if (el) el.style.display = 'none'; });
+    $('legend').innerHTML = '';
+  }
+}
+$('btnPpt').onclick = () => setPpt(!document.body.classList.contains('ppt'));
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'p' || e.key === 'P') setPpt(!document.body.classList.contains('ppt'));
+});
+
 $('btnStart').onclick = startRecording;
 $('btnStop').onclick = stopRecording;
 $('btnAnalyzeFile').onclick = analyzeFile;
@@ -470,6 +557,7 @@ $('btnDemoStop').onclick = ()=>endDemo(false);
 window.addEventListener('resize', ()=>{ if(sparkBuf.length) drawSpark(); });
 
 /* 一键演示：打开 /?demo 会自动切到"演示回放"并跑完整个流程（答辩时省操作） */
+if(location.search.includes('ppt')) setPpt(true);
 if(location.search.includes('demo')){
   document.querySelector('.tab[data-tab="demo"]').click();
   setTimeout(()=>startDemo(true), 300);
