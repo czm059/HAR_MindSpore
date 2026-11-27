@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """
 个性化模型：按「被试 × 类别」留出封存集，训练并用封存集评估
 ====================================================
@@ -33,10 +33,11 @@ from sklearn.ensemble import RandomForestClassifier
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from config import FEATURE_AXIS, N_JOBS, OUTPUT_DIR, PHONE_DIR, RESULT_DIR, SEED
+from config import (FEATURE_AXIS, INFER_STRIDE_S, INFER_WINDOW_S, N_JOBS, OUTPUT_DIR,
+                    PHONE_DIR, RESULT_DIR, SEED)
 from src.dataset import load_raw_windows
 from src.features import extract_features
-from src.phone import CLS4, load_phone_dir
+from src.phone import CLS4, load_phone_dir_windows
 
 
 def chest_4class():
@@ -103,7 +104,7 @@ def main():
     Fc = feat(Xc)
 
     segs = []
-    for meta, w_raw, _ in load_phone_dir(PHONE_DIR):
+    for meta, w_raw, _ in load_phone_dir_windows(PHONE_DIR, INFER_WINDOW_S, INFER_STRIDE_S):
         segs.append(dict(name=meta["path"].name, participant=meta["participant"],
                          label=meta["label"], position=meta["position"],
                          y=CLS4.index(meta["label"]), F=feat(w_raw)))

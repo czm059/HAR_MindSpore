@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """
 手机真机数据的共用处理链
 ====================================================
@@ -94,4 +94,30 @@ def load_phone_dir(data_dir=None, include_out_of_set=False):
             continue
         xyz50 = resample50(meta["t"], meta["xyz"])
         out.append((meta, split_windows(xyz50), split_windows(align_axes(xyz50))))
+    return out
+
+
+def load_phone_dir_windows(data_dir=None, win_s=2.0, stride_s=0.5):
+    """按指定窗口/步长切手机数据（用于与部署链路一致的特征提取）
+
+    返回 [(meta, windows_raw, windows_aligned), ...]，窗口形状 (N,3,win)
+    """
+    data_dir = Path(data_dir) if data_dir else Path(PHONE_DIR)
+    win, stride = int(win_s * RATE), int(stride_s * RATE)
+    out = []
+    for path in sorted(data_dir.glob("P*.csv")):
+        meta = read_phone(path)
+        if meta["label"] in OUT_OF_SET or meta["label"] not in CLS4:
+            continue
+        xyz50 = resample50(meta["t"], meta["xyz"])
+        aligned = align_axes(xyz50)
+
+        def cut(sig):
+            n = (len(sig) - win) // stride + 1
+            if n <= 0:
+                return np.zeros((0, 3, win), dtype=np.float32)
+            idx = np.arange(n)[:, None] * stride + np.arange(win)[None, :]
+            return sig[idx].transpose(0, 2, 1)
+
+        out.append((meta, cut(xyz50), cut(aligned)))
     return out

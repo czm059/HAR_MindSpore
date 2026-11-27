@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """
 用网页服务批量测试组员的手机数据
 ====================================================
@@ -82,7 +82,10 @@ def main():
         expect = EXPECT_OUT_OF_SET if truth in OUT_OF_SET else truth
 
         tl = post(base, "/api/analyze", {"mode": "timeline", "csv": text})
-        sg = post(base, "/api/analyze", {"mode": "segment", "csv": text})
+        # 单段结论直接取 timeline 的判定（<60 秒的录音服务端已按单段处理），
+        # 不再单独调 mode=segment，避免两个口径不一致
+        sg = dict(label=(tl["segments"][0]["label"] if tl.get("single_mode") and tl["segments"] else ""),
+                  confidence=(tl["segments"][0]["confidence"] if tl.get("single_mode") and tl["segments"] else 0.0))
 
         segs = tl["segments"]
         dur = float(tl["duration"])

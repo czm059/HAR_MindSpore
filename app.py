@@ -37,7 +37,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
-from config import PHONE_DIR, RATE, USE_LABELS   # noqa: E402
+from config import (INFER_STRIDE_S, INFER_WINDOW_S, PHONE_DIR, RATE,  # noqa: E402
+                    SINGLE_MODE_MAX_S, USE_LABELS)
 from src.phone import CLS4, align_axes, read_phone, resample50, split_windows  # noqa: E402
 from src.timeline import classify_segment, predict_timeline, train_rf  # noqa: E402
 
@@ -122,15 +123,25 @@ def analyze(payload):
         return res
 
     # 边界强度校正只对「较长的录音」有意义：多活动拼接时能显著减小边界滞后
-    # （实测平均误差 4.3s -> 1.8s）；30 秒左右的单活动片段没有切换点，
-    # 开了反而可能放大误判碎段，因此按长度决定是否启用。
+    # （实测平均误差 4.3s -> 1.8s）；短片段没有切换点，开了反而可能放大误判碎段。
     duration_s = len(xyz50) / RATE
     use_refine = duration_s >= 45.0
-    res = predict_timeline(rf, xyz50, stride_s=1.0, win_s=3.0, min_seg=5.0,
-                           refine=use_refine)
+    res = predict_timeline(rf, xyz50, stride_s=INFER_STRIDE_S, win_s=INFER_WINDOW_S,
+                           min_seg=5.0, refine=use_refine)
     res["boundary_refined"] = use_refine
+
     # 同一段数据再给一个「整段只判一次」的结论（单段识别）
     res["overall"] = classify_segment(rf, xyz50)
+
+    # 短录音按单段处理：30 秒的单活动录音不该被切成 3~7 段。
+    # 判定用「同一套 2 秒窗概率的均值」——实测比 3 秒窗整段投票更准（73% vs 67%）。
+    res["single_mode"] = bool(duration_s < SINGLE_MODE_MAX_S and res.get("mean_proba"))
+    if res["single_mode"]:
+        mp = np.asarray(res["mean_proba"])
+        idx = int(mp.argmax())
+        res["segments"] = [{"start_s": 0.0, "end_s": round(duration_s, 1),
+                            "label": CLS4[idx], "confidence": round(float(mp[idx]), 3),
+                            "n_windows": len(res["per_window"])}]
     # 归一化：时间段按秒 + 便于前端直接显示的 mm:ss
     for s in res["segments"]:
         s["start_mmss"] = mmss(s["start_s"])
@@ -215,7 +226,7 @@ class Handler(BaseHTTPRequestHandler):
                 ensure_model()
                 return self._json(dict(ok=True, model="RF 26-dim (chest 4-class)", labels=CLS4,
                                        phone_dir=str(PHONE_DIR), uptime_s=round(time.time() - T_START, 1),
-                                       window_s=3.0, stride_s=1.0))
+                                       window_s=INFER_WINDOW_S, stride_s=INFER_STRIDE_S))
             if p == "/api/demo":
                 return self._json(demo_payload())
             return self._json({"error": "not found"}, 404)

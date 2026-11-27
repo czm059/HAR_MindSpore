@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """
 长片段活动时间线推理（供 CLI 与网页服务共用）
 ====================================================
@@ -211,7 +211,8 @@ def predict_timeline(rf, xyz50: np.ndarray, stride_s: float = 1.0, win_s: float 
     per_window = [{"t_s": round(float(t), 1), "label": CLS4[int(l)], "conf": round(float(c), 3)}
                   for t, l, c in zip(t_start, lab, conf)]
     return dict(duration=round(float(len(xyz50) / RATE), 1), segments=segs,
-                per_window=per_window, window_s=win_s, stride_s=stride_s)
+                per_window=per_window, window_s=win_s, stride_s=stride_s,
+                mean_proba=[round(float(v), 6) for v in proba.mean(axis=0)])
 
 
 def classify_segment(rf, xyz50: np.ndarray):

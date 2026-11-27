@@ -46,9 +46,12 @@ def _time_features(mag: np.ndarray) -> list:
 
 
 def _power_freq(mag: np.ndarray):
-    centered = mag - mag.mean()
-    power = np.abs(np.fft.rfft(centered * np.hanning(WINDOW))) ** 2
-    freq = np.fft.rfftfreq(WINDOW, 1 / RATE)
+    """功率谱。窗口长度按采样轴的实际点数计算（不写死 WINDOW），
+    支持 2/3/4 秒等不同窗口长度；mag 可以是 (W,) 或 (N,W)。"""
+    n = mag.shape[-1]
+    centered = mag - mag.mean(axis=-1, keepdims=True)
+    power = np.abs(np.fft.rfft(centered * np.hanning(n), axis=-1)) ** 2
+    freq = np.fft.rfftfreq(n, 1 / RATE)
     return power, freq
 
 

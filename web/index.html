@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -348,7 +348,8 @@ async function analyze(payload, sourceName, truthBars){
 function render(res, sourceName, truthBars){
   $('result').style.display='block';
   $('resTitle').textContent = '识别结果 · ' + (sourceName||'');
-  $('resMeta').textContent = `总时长 ${mmss(res.duration)} · ${res.segments.length} 段 · 窗口 ${res.window_s}s/步长 ${res.stride_s}s`;
+  const modeTag = res.single_mode ? " · 按单段判定（<60 秒）" : "";
+  $('resMeta').textContent = `总时长 ${mmss(res.duration)} · ${res.segments.length} 段 · 窗口 ${res.window_s}s/步长 ${res.stride_s}s${modeTag}`;
 
   const totalConf = res.per_window.reduce((a,b)=>a+b.conf,0)/Math.max(res.per_window.length,1);
   const minConf = res.segments.reduce((a,s)=>Math.min(a,s.confidence),1);

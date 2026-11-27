@@ -141,8 +141,8 @@ def main():
     ap.add_argument("--file", default=None, help="长片段 CSV")
     ap.add_argument("--files", nargs="+", default=None, help="多个 CSV 拼接成长片段（演示用）")
     ap.add_argument("--add-phone", default=None, help="把手机被试数据加入训练（如 P04）")
-    ap.add_argument("--stride", type=float, default=1.0, help="滑动步长（秒，默认 1）")
-    ap.add_argument("--win", type=float, default=3.0, help="窗口长度（秒，默认 3）")
+    ap.add_argument("--stride", type=float, default=0.5, help="滑动步长（秒，默认 1）")
+    ap.add_argument("--win", type=float, default=2.0, help="窗口长度（秒，默认 3）")
     ap.add_argument("--min-seg", type=float, default=2.0, help="最短时间段（秒，默认 2）")
     ap.add_argument("--refine", action="store_true",
                         help="开启边界强度校正（适合多活动拼接的演示片段；单活动录音会变差，故默认关闭）")

@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """
 【甲】数据加载与窗口化
 ====================================================
@@ -44,18 +44,19 @@ def _iter_logs(zip_path):
             yield Path(name).stem, data[:, :3].astype(np.float32), data[:, -1].astype(int)
 
 
-def load_raw_windows(use_labels=None):
+def load_raw_windows(use_labels=None, window=None):
     """
     按 WINDOW(3s) 不重叠切窗，跳过长度不足一个窗口的活动段。
 
     Returns
     -------
-    X : (N, 3, WINDOW) float32  原始 xyz 波形（丙的 CNN 直接吃这个）
+    X : (N, 3, window) float32  原始 xyz 波形（丙的 CNN 直接吃这个）
     y : (N,) int64              标签索引（0..len(names)-1）
     people : (N,) object        每个窗口所属被试
     names : list[str]           类别名（y 的索引对应 names）
     """
     use_labels = use_labels or USE_LABELS
+    window = window or WINDOW
     names = list(use_labels.values())
     xs, ys, ps = [], [], []
     for person, xyz, act in _iter_logs(DATASET_ZIP):
@@ -64,8 +65,8 @@ def load_raw_windows(use_labels=None):
             label = int(act[start])
             if label not in use_labels:
                 continue
-            for i in range(start, end - WINDOW + 1, WINDOW):
-                xs.append(xyz[i:i + WINDOW])
+            for i in range(start, end - window + 1, window):
+                xs.append(xyz[i:i + window])
                 ys.append(use_labels[label])
                 ps.append(person)
     X = np.stack(xs).transpose(0, 2, 1)  # (N, 3, W)

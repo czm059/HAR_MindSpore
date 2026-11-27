@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 """Global paths and experiment settings shared by the project scripts."""
 import os
 from pathlib import Path
@@ -88,6 +88,15 @@ N_JOBS = int(os.environ.get("HAR_N_JOBS", "-1"))
 # 置 True 可回到 26 维（含逐轴特征）的上游配置。
 FEATURE_AXIS = False
 FEATURE_DIM = 26 if FEATURE_AXIS else 20
+
+# ---------- 部署推理的窗口参数 ----------
+# 训练窗口固定 3 秒（FEATURE 依据）；但推理用 2 秒窗 / 0.5 秒步长实测更好：
+# 段级正确 67%->73%、单活动录音的平均段数 2.08->1.63、演示边界误差 4.0->2.8 秒。
+# 见 scripts/19_decode_grid.py 与 21_window_match.py 的对照结果。
+INFER_WINDOW_S = 2.0
+INFER_STRIDE_S = 0.5
+# 短录音（< 该秒数）按「单段识别」处理：只给一个结论，不做分段
+SINGLE_MODE_MAX_S = 60.0
 
 # ---------- 输出目录 ----------
 for _d in (OUTPUT_DIR, FIG_DIR, RESULT_DIR):
