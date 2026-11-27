@@ -133,9 +133,16 @@ def analyze(payload):
     # 同一段数据再给一个「整段只判一次」的结论（单段识别）
     res["overall"] = classify_segment(rf, xyz50)
 
-    # 短录音按单段处理：30 秒的单活动录音不该被切成 3~7 段。
-    # 判定用「同一套 2 秒窗概率的均值」——实测比 3 秒窗整段投票更准（73% vs 67%）。
-    res["single_mode"] = bool(duration_s < SINGLE_MODE_MAX_S and res.get("mean_proba"))
+    # 单段 / 多段的分流：按「解码出来的结构」判断，而不是只看时长。
+    # 只看时长会有漏洞：45 秒里录了走路+骑车，会被硬压成一个结论。
+    # 规则：解码后若只有 1 个「显著段」（≥8 秒且占 ≥10% 时长），说明整段就是一个活动，
+    # 给一个结论；否则保留时间线。这样 30 秒单活动不会被切成 3~7 段，
+    # 而 30 秒的两活动混合仍会输出两段。
+    total_s = max(duration_s, 1e-6)
+    major = [s for s in res["segments"]
+             if (s["end_s"] - s["start_s"]) >= 8.0
+             and (s["end_s"] - s["start_s"]) / total_s >= 0.10]
+    res["single_mode"] = bool(len(major) <= 1 and res.get("mean_proba"))
     if res["single_mode"]:
         mp = np.asarray(res["mean_proba"])
         idx = int(mp.argmax())
