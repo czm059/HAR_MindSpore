@@ -97,6 +97,8 @@ INFER_WINDOW_S = 2.0
 INFER_STRIDE_S = 0.5
 # 短录音（< 该秒数）按「单段识别」处理：只给一个结论，不做分段
 SINGLE_MODE_MAX_S = 60.0
+# 置信度低于该值的判定标记为「低置信」：不改变标签，但提示人工复核
+LOW_CONF_THRESHOLD = 0.55
 
 # ---------- 输出目录 ----------
 for _d in (OUTPUT_DIR, FIG_DIR, RESULT_DIR):

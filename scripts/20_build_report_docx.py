@@ -227,6 +227,21 @@ def main():
     add_bullet(c, "路径与合并逻辑：", "MindSpore 的导出与 MindIR 加载均不支持含中文的路径（内部按窄字符打开文件），"
                             "改为导出用 ASCII 相对名、推理时复制到纯 ASCII 目录；时间段合并曾误删邻段、"
                             "并错误沿用短段标签，已修正并加单元级验证。")
+    add_bullet(c, "模型选型已收敛：", "在同一部署链路上比较了类别加权（balanced 73%、自定义 71%）、"
+                             "SVM(rbf) 60%、GBDT 63%、软投票 69%，均低于当前随机森林的 77%，"
+                             "因此不再更换分类器。")
+    add_bullet(c, "概率未校准：", "以 0.55 为界，低置信段的正确率 78%、高置信段 76%，两者无差异；"
+                        "说明模型输出的概率没有校准，不能据此判断某一段是否可靠。"
+                        "我们因此没有在界面上提供“低置信→建议复核”的误导性提示。")
+
+    add_para(c, "七、复现方式", bold=True)
+    add_bullet(c, "环境：", "Python 3.11 + MindSpore 2.11.0（CPU）+ numpy 1.26.4（numpy 2.x 会崩），"
+                      "依赖见 requirements.txt。")
+    add_bullet(c, "网页：", "python app.py --port 8000，浏览器打开 http://127.0.0.1:8000；"
+                      "/?demo 为一键演示，支持上传 CSV 与实时录制。")
+    add_bullet(c, "实验：", "10_phone_rank（数据排名）、13_web_batch_test（网页端批量评测）、"
+                      "18_personalized_split（个性化模型）、19_decode_grid / 21_window_match"
+                      "（解码与窗口）、22_model_improve（模型选型）、09 / 11（时间线与演示页）。")
 
     # ---------- 4 成果 ----------
     c = table.cell(3, 1)

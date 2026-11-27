@@ -37,8 +37,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 
-from config import (INFER_STRIDE_S, INFER_WINDOW_S, PHONE_DIR, RATE,  # noqa: E402
-                    SINGLE_MODE_MAX_S, USE_LABELS)
+from config import (INFER_STRIDE_S, INFER_WINDOW_S, LOW_CONF_THRESHOLD,  # noqa: E402
+                    PHONE_DIR, RATE, SINGLE_MODE_MAX_S, USE_LABELS)
 from src.phone import CLS4, align_axes, read_phone, resample50, split_windows  # noqa: E402
 from src.timeline import classify_segment, predict_timeline, train_rf  # noqa: E402
 
@@ -142,10 +142,13 @@ def analyze(payload):
         res["segments"] = [{"start_s": 0.0, "end_s": round(duration_s, 1),
                             "label": CLS4[idx], "confidence": round(float(mp[idx]), 3),
                             "n_windows": len(res["per_window"])}]
-    # 归一化：时间段按秒 + 便于前端直接显示的 mm:ss
+    # 归一化：时间段按秒 + 便于前端直接显示的 mm:ss；同时标记低置信段（不改变标签）
     for s in res["segments"]:
         s["start_mmss"] = mmss(s["start_s"])
         s["end_mmss"] = mmss(s["end_s"])
+        s["low_confidence"] = bool(s["confidence"] < LOW_CONF_THRESHOLD)
+    res["low_conf_threshold"] = LOW_CONF_THRESHOLD
+    res["low_conf_count"] = sum(1 for s in res["segments"] if s["low_confidence"])
     res["labels"] = CLS4
     res["n_windows"] = len(res["per_window"])
     return res
